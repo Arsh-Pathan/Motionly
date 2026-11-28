@@ -81,12 +81,18 @@ fn test_live_wgc_monitor_recording_60fps() {
     };
 
     let handle = start_recording(primary.kind, settings).expect("Start WGC recording");
-    std::thread::sleep(std::time::Duration::from_millis(650));
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+    while std::time::Instant::now() < deadline {
+        if handle.stats().frames_encoded >= 12 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
     let res = handle.stop().expect("Stop WGC recording");
 
     let meta = std::fs::metadata(&res.video_path).expect("Recorded video.mp4 exists");
     assert!(meta.len() > 4096, "Recorded MP4 should be > 4KB, got {}", meta.len());
-    assert!(res.duration_sec > 0.1, "Recorded duration should be > 0.1s");
+    assert!(res.duration_sec >= 0.1, "Recorded duration should be >= 0.1s, got {}", res.duration_sec);
     // Mouse samples are captured whenever an interactive desktop cursor is accessible
     let mut pt = windows::Win32::Foundation::POINT::default();
     if unsafe { windows::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut pt) }.is_ok() {

@@ -255,6 +255,7 @@ impl Default for ExportSettings {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AccentTheme {
+    Monochrome,
     Violet,
     Cyan,
     Emerald,
@@ -266,6 +267,7 @@ pub enum AccentTheme {
 impl AccentTheme {
     pub fn rgb(self) -> [u8; 3] {
         match self {
+            AccentTheme::Monochrome => [250, 250, 250],
             AccentTheme::Violet => [124, 92, 252],
             AccentTheme::Cyan => [6, 182, 212],
             AccentTheme::Emerald => [16, 185, 129],
@@ -277,6 +279,7 @@ impl AccentTheme {
 
     pub fn name(self) -> &'static str {
         match self {
+            AccentTheme::Monochrome => "Studio B&W",
             AccentTheme::Violet => "Electric Violet",
             AccentTheme::Cyan => "Cyan Pulse",
             AccentTheme::Emerald => "Emerald",

@@ -1,5 +1,8 @@
-use crate::theme::{BG_ELEVATED, BORDER_STRONG, DANGER, TEXT_PRIMARY, TEXT_SECONDARY, accent_color, format_timecode};
-use egui::{Color32, RichText, Stroke, Vec2};
+use crate::theme::{
+    BG_CARD, BG_ELEVATED, BORDER_STRONG, BORDER_SUBTLE, DANGER, TEXT_PRIMARY, TEXT_SECONDARY,
+    accent_color, format_timecode,
+};
+use egui::{Color32, CornerRadius, RichText, Stroke, Vec2};
 use motionly_capture::RecorderStats;
 use motionly_core::AccentTheme;
 
@@ -28,27 +31,45 @@ pub fn show_floating_hud(
 
     ctx.show_viewport_immediate(vp_id, builder, |ui, _class| {
         let frame = egui::Frame::new()
-            .fill(BG_ELEVATED)
-            .stroke(Stroke::new(1.5, if stats.paused { acc } else { DANGER }))
-            .corner_radius(14.0)
-            .inner_margin(egui::Margin::symmetric(14, 10));
+            .fill(Color32::from_rgb(12, 12, 15))
+            .stroke(Stroke::new(1.0, Color32::from_rgb(58, 58, 68)))
+            .corner_radius(16.0)
+            .inner_margin(egui::Margin::symmetric(14, 9));
 
         egui::CentralPanel::default().frame(frame).show(ui, |ui| {
             ui.horizontal_centered(|ui| {
-                // Drag handle area
+                // Drag handle & live recording indicator dot
                 let pulse = ((ui.input(|i| i.time) * 3.5).sin() * 0.5 + 0.5) as f32;
                 let dot_col = if stats.paused {
                     acc
                 } else {
-                    Color32::from_rgba_unmultiplied(244, 63, 94, (130.0 + pulse * 125.0) as u8)
+                    Color32::from_rgba_unmultiplied(
+                        DANGER.r(),
+                        DANGER.g(),
+                        DANGER.b(),
+                        (135.0 + pulse * 120.0) as u8,
+                    )
                 };
-                let (dot_r, drag_resp) =
-                    ui.allocate_exact_size(Vec2::splat(14.0), egui::Sense::drag());
-                ui.painter().circle_filled(dot_r.center(), 5.5, dot_col);
+                let (dot_rect, drag_resp) =
+                    ui.allocate_exact_size(Vec2::splat(16.0), egui::Sense::drag());
+                if !stats.paused {
+                    ui.painter().circle_filled(
+                        dot_rect.center(),
+                        7.0,
+                        Color32::from_rgba_unmultiplied(
+                            DANGER.r(),
+                            DANGER.g(),
+                            DANGER.b(),
+                            (25.0 + pulse * 35.0) as u8,
+                        ),
+                    );
+                }
+                ui.painter().circle_filled(dot_rect.center(), 4.5, dot_col);
                 if drag_resp.dragged() {
                     ui.ctx().send_viewport_cmd(egui::ViewportCommand::StartDrag);
                 }
 
+                // Crisp tabular timecode
                 ui.label(
                     RichText::new(format_timecode(stats.elapsed_sec))
                         .monospace()
@@ -56,31 +77,44 @@ pub fn show_floating_hud(
                         .size(14.5)
                         .color(TEXT_PRIMARY),
                 );
-                ui.label(
-                    RichText::new(format!("{:.0} fps", stats.current_fps))
-                        .size(11.5)
-                        .color(TEXT_SECONDARY),
-                );
+
+                // Live FPS pill
+                egui::Frame::new()
+                    .fill(BG_ELEVATED)
+                    .stroke(Stroke::new(1.0, BORDER_SUBTLE))
+                    .corner_radius(CornerRadius::same(10))
+                    .inner_margin(egui::Margin::symmetric(8, 2))
+                    .show(ui, |ui| {
+                        ui.label(
+                            RichText::new(format!("{:.0} FPS", stats.current_fps))
+                                .monospace()
+                                .size(10.5)
+                                .color(TEXT_SECONDARY),
+                        );
+                    });
 
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let stop_btn = egui::Button::new(
-                        RichText::new("Stop").color(Color32::WHITE).strong(),
+                        RichText::new("Stop")
+                            .size(12.0)
+                            .strong()
+                            .color(Color32::WHITE),
                     )
                     .fill(DANGER)
-                    .corner_radius(8.0);
+                    .stroke(Stroke::NONE)
+                    .corner_radius(14.0);
                     if ui.add(stop_btn).clicked() {
                         action = HudAction::Stop;
                     }
 
                     let pause_lbl = if stats.paused { "Resume" } else { "Pause" };
-                    if ui
-                        .add(
-                            egui::Button::new(pause_lbl)
-                                .stroke(Stroke::new(1.0, BORDER_STRONG))
-                                .corner_radius(8.0),
-                        )
-                        .clicked()
-                    {
+                    let pause_btn = egui::Button::new(
+                        RichText::new(pause_lbl).size(12.0).color(TEXT_PRIMARY),
+                    )
+                    .fill(BG_CARD)
+                    .stroke(Stroke::new(1.0, BORDER_STRONG))
+                    .corner_radius(14.0);
+                    if ui.add(pause_btn).clicked() {
                         action = HudAction::PauseResume;
                     }
                 });

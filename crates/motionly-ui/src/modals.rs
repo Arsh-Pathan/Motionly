@@ -1,5 +1,8 @@
-use crate::theme::{BORDER_SUBTLE, TEXT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY, accent_color};
-use egui::{Color32, RichText};
+use crate::theme::{
+    BG_CARD, BG_PANEL, BORDER_STRONG, BORDER_SUBTLE, DANGER, SUCCESS, TEXT_MUTED, TEXT_PRIMARY,
+    TEXT_SECONDARY, accent_color, accent_contrast_fg, pill_button, section_header,
+};
+use egui::{Color32, CornerRadius, Margin, RichText, Stroke};
 use motionly_core::{
     AccentTheme, ExportSettings, FpsPreset, KeyCombo, RecordingSettings, ResolutionPreset, vk_name,
 };
@@ -41,163 +44,248 @@ pub fn show_export_modal(
     let mut keep_open = state.open;
     let mut close_clicked = false;
     let acc = accent_color(accent);
+    let cta_fg = accent_contrast_fg(accent);
 
     egui::Window::new("Export Video")
         .open(&mut keep_open)
         .collapsible(false)
         .resizable(false)
         .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-        .fixed_size([480.0, 380.0])
+        .fixed_size([500.0, 420.0])
         .show(ctx, |ui| {
-            ui.add_space(4.0);
-            ui.label(
-                RichText::new("Render your Motionly timeline with GPU shaders & H.264/AAC")
-                    .color(TEXT_SECONDARY)
-                    .size(12.5),
-            );
-            ui.separator();
+            ui.set_width(472.0);
+            ui.vertical(|ui| {
+                ui.label(
+                    RichText::new("Render timeline with GPU shaders & H.264 / AAC")
+                        .color(TEXT_SECONDARY)
+                        .size(12.0),
+                );
+                ui.add_space(8.0);
 
-            let is_running = state
-                .active_progress
-                .as_ref()
-                .map(|p| !p.done)
-                .unwrap_or(false);
+                let is_running = state
+                    .active_progress
+                    .as_ref()
+                    .map(|p| !p.done)
+                    .unwrap_or(false);
 
-            ui.add_enabled_ui(!is_running, |ui| {
-                egui::Grid::new("export_grid")
-                    .num_columns(2)
-                    .spacing([14.0, 10.0])
+                egui::Frame::new()
+                    .fill(BG_PANEL)
+                    .stroke(Stroke::new(1.0, BORDER_SUBTLE))
+                    .corner_radius(CornerRadius::same(8))
+                    .inner_margin(Margin::same(12))
                     .show(ui, |ui| {
-                        ui.label("Output File");
-                        ui.horizontal(|ui| {
-                            ui.add(
-                                egui::TextEdit::singleline(&mut settings.output_path)
-                                    .desired_width(240.0),
-                            );
-                            if ui.button("Browse...").clicked() {
-                                action = ExportModalAction::BrowseOutput;
-                            }
-                        });
-                        ui.end_row();
+                        ui.set_width(446.0);
+                        ui.vertical(|ui| {
+                            ui.add_enabled_ui(!is_running, |ui| {
+                                section_header(ui, "Output & Encoding");
+                                egui::Grid::new("export_grid")
+                                    .num_columns(2)
+                                    .spacing([14.0, 10.0])
+                                    .show(ui, |ui| {
+                                        ui.label(RichText::new("Output File").color(TEXT_SECONDARY));
+                                        ui.horizontal(|ui| {
+                                            ui.add(
+                                                egui::TextEdit::singleline(&mut settings.output_path)
+                                                    .desired_width(220.0),
+                                            );
+                                            if ui.button("Browse...").clicked() {
+                                                action = ExportModalAction::BrowseOutput;
+                                            }
+                                        });
+                                        ui.end_row();
 
-                        ui.label("Resolution");
-                        egui::ComboBox::from_id_salt("exp_res")
-                            .selected_text(settings.resolution.label())
-                            .show_ui(ui, |ui| {
-                                for r in [
-                                    ResolutionPreset::P1080,
-                                    ResolutionPreset::P1440,
-                                    ResolutionPreset::P4K,
-                                    ResolutionPreset::Native,
-                                ] {
-                                    if ui
-                                        .selectable_value(&mut settings.resolution, r, r.label())
-                                        .clicked()
-                                    {
-                                        settings.bitrate_mbps = r.recommended_bitrate_mbps();
-                                    }
+                                        ui.label(RichText::new("Resolution").color(TEXT_SECONDARY));
+                                        egui::ComboBox::from_id_salt("exp_res")
+                                            .selected_text(settings.resolution.label())
+                                            .show_ui(ui, |ui| {
+                                                for r in [
+                                                    ResolutionPreset::P1080,
+                                                    ResolutionPreset::P1440,
+                                                    ResolutionPreset::P4K,
+                                                    ResolutionPreset::Native,
+                                                ] {
+                                                    if ui
+                                                        .selectable_value(
+                                                            &mut settings.resolution,
+                                                            r,
+                                                            r.label(),
+                                                        )
+                                                        .clicked()
+                                                    {
+                                                        settings.bitrate_mbps =
+                                                            r.recommended_bitrate_mbps();
+                                                    }
+                                                }
+                                            });
+                                        ui.end_row();
+
+                                        ui.label(RichText::new("Frame Rate").color(TEXT_SECONDARY));
+                                        ui.horizontal(|ui| {
+                                            for f in
+                                                [FpsPreset::Fps30, FpsPreset::Fps60, FpsPreset::Fps120]
+                                            {
+                                                if ui
+                                                    .add(pill_button(
+                                                        f.label(),
+                                                        settings.fps == f,
+                                                        accent,
+                                                    ))
+                                                    .clicked()
+                                                {
+                                                    settings.fps = f;
+                                                }
+                                            }
+                                        });
+                                        ui.end_row();
+
+                                        ui.label(
+                                            RichText::new("Video Bitrate").color(TEXT_SECONDARY),
+                                        );
+                                        ui.add(
+                                            egui::Slider::new(&mut settings.bitrate_mbps, 6..=100)
+                                                .suffix(" Mbps"),
+                                        );
+                                        ui.end_row();
+
+                                        ui.label(
+                                            RichText::new("Audio Bitrate").color(TEXT_SECONDARY),
+                                        );
+                                        ui.horizontal(|ui| {
+                                            for kb in [128u32, 192, 256, 320] {
+                                                if ui
+                                                    .add(pill_button(
+                                                        format!("{kb} kbps"),
+                                                        settings.audio_bitrate_kbps == kb,
+                                                        accent,
+                                                    ))
+                                                    .clicked()
+                                                {
+                                                    settings.audio_bitrate_kbps = kb;
+                                                }
+                                            }
+                                        });
+                                        ui.end_row();
+
+                                        ui.label(RichText::new("Hardware GPU").color(TEXT_SECONDARY));
+                                        ui.checkbox(
+                                            &mut settings.hardware_encode,
+                                            "Hardware H.264 (NVENC / AMF / QSV)",
+                                        );
+                                        ui.end_row();
+
+                                        ui.label(
+                                            RichText::new("Click Ripples").color(TEXT_SECONDARY),
+                                        );
+                                        ui.checkbox(
+                                            &mut settings.include_click_ripples,
+                                            "Render animated mouse click ripples",
+                                        );
+                                        ui.end_row();
+                                    });
+                            });
+                        });
+                    });
+
+                if let Some(prog) = &state.active_progress {
+                    ui.add_space(10.0);
+                    egui::Frame::new()
+                        .fill(BG_CARD)
+                        .stroke(Stroke::new(1.0, BORDER_SUBTLE))
+                        .corner_radius(CornerRadius::same(8))
+                        .inner_margin(Margin::same(10))
+                        .show(ui, |ui| {
+                            ui.set_width(450.0);
+                            ui.vertical(|ui| {
+                                let frac = if prog.total_frames > 0 {
+                                    prog.current_frame as f32 / prog.total_frames as f32
+                                } else {
+                                    0.0
+                                };
+                                ui.add(
+                                    egui::ProgressBar::new(frac)
+                                        .show_percentage()
+                                        .animate(!prog.done)
+                                        .fill(acc),
+                                );
+                                ui.add_space(4.0);
+                                ui.add(
+                                    egui::Label::new(
+                                        RichText::new(format!(
+                                            "Frame {}/{} • {:.1} fps • {:.1}s",
+                                            prog.current_frame,
+                                            prog.total_frames,
+                                            prog.export_fps,
+                                            prog.elapsed_sec
+                                        ))
+                                        .monospace()
+                                        .size(11.5)
+                                        .color(TEXT_SECONDARY),
+                                    )
+                                    .truncate(),
+                                );
+
+                                if let Some(err) = &prog.error {
+                                    ui.add_space(4.0);
+                                    ui.add(
+                                        egui::Label::new(
+                                            RichText::new(format!("Export Error: {err}"))
+                                                .size(12.0)
+                                                .color(DANGER),
+                                        )
+                                        .truncate(),
+                                    );
+                                } else if prog.done && !prog.cancelled {
+                                    ui.add_space(4.0);
+                                    ui.horizontal(|ui| {
+                                        ui.label(
+                                            RichText::new("Export completed successfully")
+                                                .size(12.0)
+                                                .strong()
+                                                .color(SUCCESS),
+                                        );
+                                        if let Some(out) = &prog.output_path {
+                                            if ui.button("Open Output Folder").clicked() {
+                                                action =
+                                                    ExportModalAction::OpenOutputFolder(out.clone());
+                                            }
+                                        }
+                                    });
                                 }
                             });
-                        ui.end_row();
-
-                        ui.label("Frame Rate");
-                        ui.horizontal(|ui| {
-                            for f in [FpsPreset::Fps30, FpsPreset::Fps60, FpsPreset::Fps120] {
-                                ui.selectable_value(&mut settings.fps, f, f.label());
-                            }
                         });
-                        ui.end_row();
+                }
 
-                        ui.label("Video Bitrate (Mbps)");
-                        ui.add(egui::Slider::new(&mut settings.bitrate_mbps, 6..=100).suffix(" Mbps"));
-                        ui.end_row();
-
-                        ui.label("Audio Bitrate");
-                        ui.horizontal(|ui| {
-                            for kb in [128u32, 192, 256, 320] {
-                                ui.selectable_value(
-                                    &mut settings.audio_bitrate_kbps,
-                                    kb,
-                                    format!("{kb} kbps"),
-                                );
-                            }
-                        });
-                        ui.end_row();
-
-                        ui.label("GPU Encoding");
-                        ui.checkbox(
-                            &mut settings.hardware_encode,
-                            "Use Hardware H.264 Transform (NVENC/AMF/QSV)",
-                        );
-                        ui.end_row();
-
-                        ui.label("Click Ripples");
-                        ui.checkbox(
-                            &mut settings.include_click_ripples,
-                            "Render animated mouse click ripples",
-                        );
-                        ui.end_row();
-                    });
-            });
-
-            ui.add_space(12.0);
-            if let Some(prog) = &state.active_progress {
-                let frac = if prog.total_frames > 0 {
-                    prog.current_frame as f32 / prog.total_frames as f32
-                } else {
-                    0.0
-                };
-                ui.add(
-                    egui::ProgressBar::new(frac)
-                        .show_percentage()
-                        .animate(!prog.done)
-                        .fill(acc),
-                );
+                ui.add_space(12.0);
+                ui.separator();
+                ui.add_space(6.0);
                 ui.horizontal(|ui| {
-                    ui.label(
-                        RichText::new(format!(
-                            "Frame {}/{} • {:.1} fps • {:.1}s",
-                            prog.current_frame, prog.total_frames, prog.export_fps, prog.elapsed_sec
-                        ))
-                        .size(12.0)
-                        .color(TEXT_SECONDARY),
-                    );
-                });
-
-                if let Some(err) = &prog.error {
-                    ui.colored_label(Color32::from_rgb(244, 63, 94), format!("Export Error: {err}"));
-                } else if prog.done && !prog.cancelled {
-                    ui.colored_label(
-                        Color32::from_rgb(16, 185, 129),
-                        "Export completed successfully!",
-                    );
-                    if let Some(out) = &prog.output_path {
-                        if ui.button("Open Output Folder").clicked() {
-                            action = ExportModalAction::OpenOutputFolder(out.clone());
+                    if is_running {
+                        let cancel_btn = egui::Button::new(
+                            RichText::new("Cancel Export").color(Color32::WHITE).strong(),
+                        )
+                        .fill(DANGER)
+                        .corner_radius(CornerRadius::same(7));
+                        if ui.add(cancel_btn).clicked() {
+                            action = ExportModalAction::CancelExport;
+                        }
+                    } else {
+                        let start_btn = egui::Button::new(
+                            RichText::new("Start Export").color(cta_fg).strong(),
+                        )
+                        .fill(acc)
+                        .stroke(Stroke::new(1.0, acc))
+                        .corner_radius(CornerRadius::same(7));
+                        if ui.add(start_btn).clicked() {
+                            action = ExportModalAction::StartExport;
                         }
                     }
-                }
-            }
 
-            ui.add_space(10.0);
-            ui.separator();
-            ui.horizontal(|ui| {
-                if is_running {
-                    if ui.button("Cancel Export").clicked() {
-                        action = ExportModalAction::CancelExport;
-                    }
-                } else {
-                    let btn = egui::Button::new(
-                        RichText::new("Start Export").color(Color32::WHITE).strong(),
-                    )
-                    .fill(acc);
-                    if ui.add(btn).clicked() {
-                        action = ExportModalAction::StartExport;
-                    }
-                }
-                if ui.button("Close").clicked() && !is_running {
-                    close_clicked = true;
-                }
+                    ui.add_enabled_ui(!is_running, |ui| {
+                        if ui.button("Close").clicked() {
+                            close_clicked = true;
+                        }
+                    });
+                });
             });
         });
 
@@ -219,6 +307,7 @@ pub fn show_settings_modal(
     }
 
     let presets = [
+        AccentTheme::Monochrome,
         AccentTheme::Violet,
         AccentTheme::Cyan,
         AccentTheme::Emerald,
@@ -231,68 +320,117 @@ pub fn show_settings_modal(
         .collapsible(false)
         .resizable(false)
         .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-        .fixed_size([460.0, 390.0])
+        .fixed_size([480.0, 410.0])
         .show(ctx, |ui| {
-            ui.label(RichText::new("Appearance & Accent Color").strong().color(TEXT_PRIMARY));
-            ui.horizontal_wrapped(|ui| {
-                for p in presets {
-                    let col = accent_color(p);
-                    let selected = *accent == p;
-                    let btn = egui::Button::new(RichText::new(p.name()).size(12.0))
-                        .fill(if selected { col } else { Color32::from_rgb(28, 33, 48) })
-                        .stroke(egui::Stroke::new(1.5, col));
-                    if ui.add(btn).clicked() {
-                        *accent = p;
-                    }
-                }
-            });
+            ui.set_width(452.0);
+            ui.vertical(|ui| {
+                section_header(ui, "Appearance & Studio Accent");
+                ui.add_space(4.0);
 
-            let mut rgb = accent.rgb();
-            ui.horizontal(|ui| {
-                ui.label("Custom Accent:");
-                if ui.color_edit_button_srgb(&mut rgb).changed() {
-                    *accent = AccentTheme::Custom(rgb);
-                }
-            });
+                egui::Frame::new()
+                    .fill(BG_PANEL)
+                    .stroke(Stroke::new(1.0, BORDER_SUBTLE))
+                    .corner_radius(CornerRadius::same(8))
+                    .inner_margin(Margin::same(12))
+                    .show(ui, |ui| {
+                        ui.set_width(426.0);
+                        ui.vertical(|ui| {
+                            ui.horizontal_wrapped(|ui| {
+                                for p in presets {
+                                    let col = accent_color(p);
+                                    let selected = *accent == p;
+                                    let fg = if selected {
+                                        accent_contrast_fg(p)
+                                    } else {
+                                        TEXT_PRIMARY
+                                    };
+                                    let btn = egui::Button::new(
+                                        RichText::new(p.name()).size(12.0).color(fg).strong(),
+                                    )
+                                    .fill(if selected { col } else { BG_CARD })
+                                    .stroke(Stroke::new(
+                                        if selected { 1.5 } else { 1.0 },
+                                        if selected { col } else { BORDER_STRONG },
+                                    ))
+                                    .corner_radius(CornerRadius::same(14));
+                                    if ui.add(btn).clicked() {
+                                        *accent = p;
+                                    }
+                                }
+                            });
 
-            ui.add_space(10.0);
-            ui.separator();
-            ui.label(RichText::new("Global Recording Hotkeys").strong().color(TEXT_PRIMARY));
-            ui.label(
-                RichText::new("Works globally even inside fullscreen games")
-                    .size(11.5)
-                    .color(TEXT_MUTED),
-            );
+                            ui.add_space(8.0);
+                            let mut rgb = accent.rgb();
+                            ui.horizontal(|ui| {
+                                ui.label(RichText::new("Custom Accent:").color(TEXT_SECONDARY));
+                                if ui.color_edit_button_srgb(&mut rgb).changed() {
+                                    *accent = AccentTheme::Custom(rgb);
+                                }
+                            });
+                        });
+                    });
 
-            egui::Grid::new("hotkey_grid")
-                .num_columns(2)
-                .spacing([16.0, 8.0])
-                .show(ui, |ui| {
-                    hotkey_picker(ui, "Start / Stop Recording", &mut rec_settings.hotkeys.start_stop);
-                    hotkey_picker(ui, "Pause / Resume", &mut rec_settings.hotkeys.pause_resume);
-                    hotkey_picker(ui, "Add Zoom Marker", &mut rec_settings.hotkeys.add_zoom_marker);
-                });
-
-            ui.add_space(10.0);
-            ui.separator();
-            ui.label(RichText::new("Output Folder").strong().color(TEXT_PRIMARY));
-            ui.horizontal(|ui| {
-                ui.add(
-                    egui::TextEdit::singleline(&mut rec_settings.output_dir).desired_width(300.0),
+                ui.add_space(10.0);
+                section_header(ui, "Global Recording Hotkeys");
+                ui.label(
+                    RichText::new("Works globally even inside fullscreen applications")
+                        .size(11.5)
+                        .color(TEXT_MUTED),
                 );
-                if ui.button("Browse").clicked() {
-                    if let Some(dir) = rfd::FileDialog::new().pick_folder() {
-                        rec_settings.output_dir = dir.to_string_lossy().into_owned();
+                ui.add_space(4.0);
+
+                egui::Frame::new()
+                    .fill(BG_PANEL)
+                    .stroke(Stroke::new(1.0, BORDER_SUBTLE))
+                    .corner_radius(CornerRadius::same(8))
+                    .inner_margin(Margin::same(12))
+                    .show(ui, |ui| {
+                        ui.set_width(426.0);
+                        ui.vertical(|ui| {
+                            egui::Grid::new("hotkey_grid")
+                                .num_columns(2)
+                                .spacing([16.0, 8.0])
+                                .show(ui, |ui| {
+                                    hotkey_picker(
+                                        ui,
+                                        "Start / Stop Recording",
+                                        &mut rec_settings.hotkeys.start_stop,
+                                    );
+                                    hotkey_picker(
+                                        ui,
+                                        "Pause / Resume",
+                                        &mut rec_settings.hotkeys.pause_resume,
+                                    );
+                                    hotkey_picker(
+                                        ui,
+                                        "Add Zoom Marker",
+                                        &mut rec_settings.hotkeys.add_zoom_marker,
+                                    );
+                                });
+                        });
+                    });
+
+                ui.add_space(10.0);
+                section_header(ui, "Output Folder");
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    ui.add(
+                        egui::TextEdit::singleline(&mut rec_settings.output_dir)
+                            .desired_width(340.0),
+                    );
+                    if ui.button("Browse").clicked() {
+                        if let Some(dir) = rfd::FileDialog::new().pick_folder() {
+                            rec_settings.output_dir = dir.to_string_lossy().into_owned();
+                        }
                     }
-                }
+                });
+                ui.add_space(4.0);
             });
-            ui.add_space(6.0);
-            let _ = BORDER_SUBTLE;
         });
 }
 
 fn hotkey_picker(ui: &mut egui::Ui, label: &str, combo: &mut KeyCombo) {
-    ui.label(label);
+    ui.label(RichText::new(label).color(TEXT_SECONDARY));
     egui::ComboBox::from_id_salt(label)
         .selected_text(combo.label())
         .show_ui(ui, |ui| {

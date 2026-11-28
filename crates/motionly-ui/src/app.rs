@@ -6,7 +6,7 @@ use crate::modals::{ExportModalAction, ExportModalState, show_export_modal, show
 use crate::preview::{PreviewAction, PreviewEngine, render_preview_panel};
 use crate::theme::{
     BG_BASE, BG_CARD, BG_PANEL, BORDER_SUBTLE, DANGER, TEXT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY,
-    accent_color, apply_studio_theme,
+    accent_color, accent_contrast_fg, apply_studio_theme,
 };
 use crate::timeline_ui::{TimelineUiAction, TimelineUiState, render_timeline};
 use eframe::egui::{self, RichText, Stroke};
@@ -93,7 +93,7 @@ impl MotionlyApp {
         let mic_audio_devices = enumerate_audio_devices(false);
         let hotkeys = HotkeyListener::start(rec_settings.hotkeys.clone());
 
-        let accent = AccentTheme::Violet;
+        let accent = AccentTheme::Monochrome;
         apply_studio_theme(&cc.egui_ctx, accent);
 
         Self {
@@ -665,10 +665,11 @@ impl eframe::App for MotionlyApp {
         self.handle_shortcuts(&ctx);
 
         let acc = accent_color(self.accent);
+        let acc_fg = accent_contrast_fg(self.accent);
 
         // TOP STUDIO BAR
         egui::Panel::top("motionly_header")
-            .exact_size(50.0)
+            .exact_size(52.0)
             .frame(
                 egui::Frame::new()
                     .fill(BG_PANEL)
@@ -679,8 +680,8 @@ impl eframe::App for MotionlyApp {
                 ui.horizontal_centered(|ui| {
                     let (mark_r, _) = ui.allocate_exact_size(egui::vec2(26.0, 26.0), egui::Sense::hover());
                     draw_brand_mark(ui.painter(), mark_r.center(), 11.0, acc);
-                    ui.label(RichText::new("Motionly").size(17.0).strong().color(TEXT_PRIMARY));
-                    ui.add_space(10.0);
+                    ui.label(RichText::new("Motionly").size(16.5).strong().color(TEXT_PRIMARY));
+                    ui.add_space(12.0);
 
                     // Mode Switcher Pill
                     let rec_sel = self.mode == StudioMode::Recorder;
@@ -689,7 +690,8 @@ impl eframe::App for MotionlyApp {
                         .add(
                             egui::Button::new(
                                 RichText::new("Recorder")
-                                    .color(if rec_sel { egui::Color32::WHITE } else { TEXT_SECONDARY }),
+                                    .strong()
+                                    .color(if rec_sel { acc_fg } else { TEXT_SECONDARY }),
                             )
                             .fill(if rec_sel { acc } else { BG_CARD }),
                         )
@@ -703,7 +705,8 @@ impl eframe::App for MotionlyApp {
                         .add(
                             egui::Button::new(
                                 RichText::new("Video Editor")
-                                    .color(if ed_sel { egui::Color32::WHITE } else { TEXT_SECONDARY }),
+                                    .strong()
+                                    .color(if ed_sel { acc_fg } else { TEXT_SECONDARY }),
                             )
                             .fill(if ed_sel { acc } else { BG_CARD }),
                         )
@@ -756,7 +759,7 @@ impl eframe::App for MotionlyApp {
                             let exp_btn = egui::Button::new(
                                 RichText::new("Export Video")
                                     .strong()
-                                    .color(egui::Color32::WHITE),
+                                    .color(acc_fg),
                             )
                             .fill(acc);
                             if ui.add(exp_btn).clicked() {
@@ -791,7 +794,7 @@ impl eframe::App for MotionlyApp {
 
         // MAIN CONTENT
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(BG_BASE).inner_margin(10.0))
+            .frame(egui::Frame::new().fill(BG_BASE).inner_margin(8.0))
             .show(ui, |ui| {
                 match self.mode {
                     StudioMode::Recorder => {
@@ -822,15 +825,99 @@ impl eframe::App for MotionlyApp {
                         }
                     }
                     StudioMode::Editor => {
-                        let avail = ui.available_size();
-                        let timeline_h = (avail.y * 0.36).clamp(220.0, 340.0);
-                        let top_h = (avail.y - timeline_h - 8.0).max(240.0);
-                        let inspector_w = (avail.x * 0.27).clamp(280.0, 380.0);
-                        let preview_w = (avail.x - inspector_w - 8.0).max(360.0);
+                        // 1. Bottom Resizable Multi-Track Timeline
+                        egui::Panel::bottom("editor_timeline")
+                            .resizable(true)
+                            .default_size(275.0)
+                            .min_size(190.0)
+                            .max_size(460.0)
+                            .frame(egui::Frame::new().fill(BG_BASE).inner_margin(egui::Margin::symmetric(0, 4)))
+                            .show(ui, |ui| {
+                                match render_timeline(
+                                    ui,
+                                    &mut self.timeline_ui,
+                                    &mut self.project,
+                                    &mut self.playhead_sec,
+                                    &mut self.selection,
+                                    self.accent,
+                                ) {
+                                    TimelineUiAction::PushUndo(lbl, snap) => {
+                                        self.history.push(lbl, snap);
+                                        self.mark_dirty();
+                                    }
+                                    TimelineUiAction::Seek(t) => {
+                                        self.audio_playback.seek_sec(t);
+                                        self.mark_dirty();
+                                    }
+                                    TimelineUiAction::SplitAtPlayhead => self.perform_split_at_playhead(),
+                                    TimelineUiAction::MergeSelected => self.perform_merge(),
+                                    TimelineUiAction::AddZoomAt(t) => self.add_zoom_at(t),
+                                    TimelineUiAction::AddTextAt(t) => self.add_text_at(t, false),
+                                    TimelineUiAction::AddVideoTrack => {
+                                        self.history.push("Add Video Track", self.project.timeline.clone());
+                                        let idx = self.project.timeline.video_tracks.len() + 1;
+                                        self.project.timeline.video_tracks.push(VideoTrack::new(format!("Video {idx}")));
+                                    }
+                                    TimelineUiAction::AddAudioTrack => {
+                                        self.history.push("Add Audio Track", self.project.timeline.clone());
+                                        let idx = self.project.timeline.audio_tracks.len() + 1;
+                                        self.project.timeline.audio_tracks.push(AudioTrack::new(format!("Audio {idx}")));
+                                    }
+                                    TimelineUiAction::DeleteSelected => self.perform_delete_selected(),
+                                    TimelineUiAction::AudioModified => self.audio_mix_dirty = true,
+                                    TimelineUiAction::None => {}
+                                }
+                            });
 
-                        ui.horizontal_top(|ui| {
-                            // Preview Canvas
-                            ui.allocate_ui(egui::vec2(preview_w, top_h), |ui| {
+                        // 2. Right Resizable Inspector
+                        let fonts = self
+                            .preview_engine
+                            .as_ref()
+                            .map(|p| p.available_fonts())
+                            .unwrap_or_else(|| vec!["Segoe UI".into(), "Arial".into()]);
+                        egui::Panel::right("editor_inspector")
+                            .resizable(true)
+                            .default_size(340.0)
+                            .min_size(270.0)
+                            .max_size(460.0)
+                            .frame(egui::Frame::new().fill(BG_BASE).inner_margin(egui::Margin { left: 6, right: 0, top: 0, bottom: 0 }))
+                            .show(ui, |ui| {
+                                match render_inspector(
+                                    ui,
+                                    &mut self.inspector_tab,
+                                    &mut self.selection,
+                                    &mut self.project,
+                                    self.playhead_sec,
+                                    &fonts,
+                                    self.accent,
+                                ) {
+                                    InspectorAction::PushUndo(lbl) => {
+                                        self.history.push(lbl, self.project.timeline.clone());
+                                        self.mark_dirty();
+                                    }
+                                    InspectorAction::SplitSelected => self.perform_split_at_playhead(),
+                                    InspectorAction::MergeSelected => self.perform_merge(),
+                                    InspectorAction::DeleteSelected => self.perform_delete_selected(),
+                                    InspectorAction::AddTitle => self.add_text_at(self.playhead_sec, false),
+                                    InspectorAction::AddSubtitle => self.add_text_at(self.playhead_sec, true),
+                                    InspectorAction::ImportSrt => self.import_srt_dialog(),
+                                    InspectorAction::AddZoomKeyframe => self.add_zoom_at(self.playhead_sec),
+                                    InspectorAction::AudioChanged => {
+                                        self.audio_mix_dirty = true;
+                                        self.mark_dirty();
+                                    }
+                                    InspectorAction::None => {
+                                        if ui.input(|i| i.pointer.any_down() || !i.events.is_empty()) {
+                                            self.mark_dirty();
+                                        }
+                                    }
+                                }
+                            });
+
+                        // 3. Center Video Preview Stage
+                        egui::CentralPanel::default()
+                            .frame(egui::Frame::new().fill(BG_BASE))
+                            .show(ui, |ui| {
                                 let (preview_tex, eval_opt) = if let (Some(rs), Some(pe)) =
                                     (frame.wgpu_render_state(), self.preview_engine.as_mut())
                                 {
@@ -914,88 +1001,6 @@ impl eframe::App for MotionlyApp {
                                     PreviewAction::None => {}
                                 }
                             });
-
-                            ui.add_space(6.0);
-
-                            // Inspector Panel
-                            let fonts = self
-                                .preview_engine
-                                .as_ref()
-                                .map(|p| p.available_fonts())
-                                .unwrap_or_else(|| vec!["Segoe UI".into(), "Arial".into()]);
-                            ui.allocate_ui(egui::vec2(inspector_w, top_h), |ui| {
-                                match render_inspector(
-                                    ui,
-                                    &mut self.inspector_tab,
-                                    &mut self.selection,
-                                    &mut self.project,
-                                    self.playhead_sec,
-                                    &fonts,
-                                    self.accent,
-                                ) {
-                                    InspectorAction::PushUndo(lbl) => {
-                                        self.history.push(lbl, self.project.timeline.clone());
-                                        self.mark_dirty();
-                                    }
-                                    InspectorAction::SplitSelected => self.perform_split_at_playhead(),
-                                    InspectorAction::MergeSelected => self.perform_merge(),
-                                    InspectorAction::DeleteSelected => self.perform_delete_selected(),
-                                    InspectorAction::AddTitle => self.add_text_at(self.playhead_sec, false),
-                                    InspectorAction::AddSubtitle => self.add_text_at(self.playhead_sec, true),
-                                    InspectorAction::ImportSrt => self.import_srt_dialog(),
-                                    InspectorAction::AddZoomKeyframe => self.add_zoom_at(self.playhead_sec),
-                                    InspectorAction::AudioChanged => {
-                                        self.audio_mix_dirty = true;
-                                        self.mark_dirty();
-                                    }
-                                    InspectorAction::None => {
-                                        if ui.input(|i| i.pointer.any_down() || !i.events.is_empty()) {
-                                            self.mark_dirty();
-                                        }
-                                    }
-                                }
-                            });
-                        });
-
-                        ui.add_space(6.0);
-
-                        // Multi-Track Timeline
-                        ui.allocate_ui(egui::vec2(avail.x, timeline_h), |ui| {
-                            match render_timeline(
-                                ui,
-                                &mut self.timeline_ui,
-                                &mut self.project,
-                                &mut self.playhead_sec,
-                                &mut self.selection,
-                                self.accent,
-                            ) {
-                                TimelineUiAction::PushUndo(lbl, snap) => {
-                                    self.history.push(lbl, snap);
-                                    self.mark_dirty();
-                                }
-                                TimelineUiAction::Seek(t) => {
-                                    self.audio_playback.seek_sec(t);
-                                    self.mark_dirty();
-                                }
-                                TimelineUiAction::SplitAtPlayhead => self.perform_split_at_playhead(),
-                                TimelineUiAction::MergeSelected => self.perform_merge(),
-                                TimelineUiAction::AddZoomAt(t) => self.add_zoom_at(t),
-                                TimelineUiAction::AddTextAt(t) => self.add_text_at(t, false),
-                                TimelineUiAction::AddVideoTrack => {
-                                    self.history.push("Add Video Track", self.project.timeline.clone());
-                                    let idx = self.project.timeline.video_tracks.len() + 1;
-                                    self.project.timeline.video_tracks.push(VideoTrack::new(format!("Video {idx}")));
-                                }
-                                TimelineUiAction::AddAudioTrack => {
-                                    self.history.push("Add Audio Track", self.project.timeline.clone());
-                                    let idx = self.project.timeline.audio_tracks.len() + 1;
-                                    self.project.timeline.audio_tracks.push(AudioTrack::new(format!("Audio {idx}")));
-                                }
-                                TimelineUiAction::DeleteSelected => self.perform_delete_selected(),
-                                TimelineUiAction::AudioModified => self.audio_mix_dirty = true,
-                                TimelineUiAction::None => {}
-                            }
-                        });
                     }
                 }
             });
