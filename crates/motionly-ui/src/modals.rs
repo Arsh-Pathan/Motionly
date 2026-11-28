@@ -1,5 +1,5 @@
 use crate::theme::{
-    BG_CARD, BG_PANEL, BORDER_STRONG, BORDER_SUBTLE, DANGER, SUCCESS, TEXT_MUTED, TEXT_PRIMARY,
+    BG_CARD, BG_ELEVATED, BORDER_STRONG, BORDER_SUBTLE, DANGER, SUCCESS, TEXT_MUTED, TEXT_PRIMARY,
     TEXT_SECONDARY, accent_color, accent_contrast_fg, pill_button, section_header,
 };
 use egui::{Color32, CornerRadius, Margin, RichText, Stroke};
@@ -51,16 +51,16 @@ pub fn show_export_modal(
         .collapsible(false)
         .resizable(false)
         .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-        .fixed_size([500.0, 420.0])
+        .default_width(520.0)
         .show(ctx, |ui| {
-            ui.set_width(472.0);
+            ui.set_width(492.0);
             ui.vertical(|ui| {
                 ui.label(
                     RichText::new("Render timeline with GPU shaders & H.264 / AAC")
                         .color(TEXT_SECONDARY)
                         .size(12.0),
                 );
-                ui.add_space(8.0);
+                ui.add_space(10.0);
 
                 let is_running = state
                     .active_progress
@@ -69,24 +69,25 @@ pub fn show_export_modal(
                     .unwrap_or(false);
 
                 egui::Frame::new()
-                    .fill(BG_PANEL)
+                    .fill(BG_CARD)
                     .stroke(Stroke::new(1.0, BORDER_SUBTLE))
                     .corner_radius(CornerRadius::same(8))
-                    .inner_margin(Margin::same(12))
+                    .inner_margin(Margin::same(14))
                     .show(ui, |ui| {
-                        ui.set_width(446.0);
+                        ui.set_width(464.0);
                         ui.vertical(|ui| {
                             ui.add_enabled_ui(!is_running, |ui| {
                                 section_header(ui, "Output & Encoding");
+                                ui.add_space(4.0);
                                 egui::Grid::new("export_grid")
                                     .num_columns(2)
-                                    .spacing([14.0, 10.0])
+                                    .spacing([16.0, 12.0])
                                     .show(ui, |ui| {
                                         ui.label(RichText::new("Output File").color(TEXT_SECONDARY));
                                         ui.horizontal(|ui| {
                                             ui.add(
                                                 egui::TextEdit::singleline(&mut settings.output_path)
-                                                    .desired_width(220.0),
+                                                    .desired_width(240.0),
                                             );
                                             if ui.button("Browse...").clicked() {
                                                 action = ExportModalAction::BrowseOutput;
@@ -96,6 +97,7 @@ pub fn show_export_modal(
 
                                         ui.label(RichText::new("Resolution").color(TEXT_SECONDARY));
                                         egui::ComboBox::from_id_salt("exp_res")
+                                            .width(190.0)
                                             .selected_text(settings.resolution.label())
                                             .show_ui(ui, |ui| {
                                                 for r in [
@@ -192,9 +194,9 @@ pub fn show_export_modal(
                         .fill(BG_CARD)
                         .stroke(Stroke::new(1.0, BORDER_SUBTLE))
                         .corner_radius(CornerRadius::same(8))
-                        .inner_margin(Margin::same(10))
+                        .inner_margin(Margin::same(14))
                         .show(ui, |ui| {
-                            ui.set_width(450.0);
+                            ui.set_width(464.0);
                             ui.vertical(|ui| {
                                 let frac = if prog.total_frames > 0 {
                                     prog.current_frame as f32 / prog.total_frames as f32
@@ -207,7 +209,7 @@ pub fn show_export_modal(
                                         .animate(!prog.done)
                                         .fill(acc),
                                 );
-                                ui.add_space(4.0);
+                                ui.add_space(6.0);
                                 ui.add(
                                     egui::Label::new(
                                         RichText::new(format!(
@@ -225,7 +227,7 @@ pub fn show_export_modal(
                                 );
 
                                 if let Some(err) = &prog.error {
-                                    ui.add_space(4.0);
+                                    ui.add_space(6.0);
                                     ui.add(
                                         egui::Label::new(
                                             RichText::new(format!("Export Error: {err}"))
@@ -235,7 +237,7 @@ pub fn show_export_modal(
                                         .truncate(),
                                     );
                                 } else if prog.done && !prog.cancelled {
-                                    ui.add_space(4.0);
+                                    ui.add_space(6.0);
                                     ui.horizontal(|ui| {
                                         ui.label(
                                             RichText::new("Export completed successfully")
@@ -244,7 +246,15 @@ pub fn show_export_modal(
                                                 .color(SUCCESS),
                                         );
                                         if let Some(out) = &prog.output_path {
-                                            if ui.button("Open Output Folder").clicked() {
+                                            let folder_btn = egui::Button::new(
+                                                RichText::new("Open Output Folder")
+                                                    .size(12.0)
+                                                    .color(TEXT_PRIMARY),
+                                            )
+                                            .fill(BG_ELEVATED)
+                                            .stroke(Stroke::new(1.0, BORDER_STRONG))
+                                            .corner_radius(CornerRadius::same(6));
+                                            if ui.add(folder_btn).clicked() {
                                                 action =
                                                     ExportModalAction::OpenOutputFolder(out.clone());
                                             }
@@ -255,16 +265,17 @@ pub fn show_export_modal(
                         });
                 }
 
-                ui.add_space(12.0);
+                ui.add_space(14.0);
                 ui.separator();
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
+                ui.add_space(8.0);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if is_running {
                         let cancel_btn = egui::Button::new(
                             RichText::new("Cancel Export").color(Color32::WHITE).strong(),
                         )
                         .fill(DANGER)
-                        .corner_radius(CornerRadius::same(7));
+                        .stroke(Stroke::NONE)
+                        .corner_radius(CornerRadius::same(6));
                         if ui.add(cancel_btn).clicked() {
                             action = ExportModalAction::CancelExport;
                         }
@@ -274,14 +285,20 @@ pub fn show_export_modal(
                         )
                         .fill(acc)
                         .stroke(Stroke::new(1.0, acc))
-                        .corner_radius(CornerRadius::same(7));
+                        .corner_radius(CornerRadius::same(6));
                         if ui.add(start_btn).clicked() {
                             action = ExportModalAction::StartExport;
                         }
                     }
 
                     ui.add_enabled_ui(!is_running, |ui| {
-                        if ui.button("Close").clicked() {
+                        let close_btn = egui::Button::new(
+                            RichText::new("Close").color(TEXT_SECONDARY),
+                        )
+                        .fill(BG_ELEVATED)
+                        .stroke(Stroke::new(1.0, BORDER_SUBTLE))
+                        .corner_radius(CornerRadius::same(6));
+                        if ui.add(close_btn).clicked() {
                             close_clicked = true;
                         }
                     });
@@ -314,26 +331,29 @@ pub fn show_settings_modal(
         AccentTheme::Rose,
         AccentTheme::Amber,
     ];
+    let mut done_clicked = false;
+    let active_acc = accent_color(*accent);
+    let active_cta_fg = accent_contrast_fg(*accent);
 
     egui::Window::new("Motionly Studio Settings")
         .open(open)
         .collapsible(false)
         .resizable(false)
         .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-        .fixed_size([480.0, 410.0])
+        .default_width(500.0)
         .show(ctx, |ui| {
-            ui.set_width(452.0);
+            ui.set_width(472.0);
             ui.vertical(|ui| {
                 section_header(ui, "Appearance & Studio Accent");
                 ui.add_space(4.0);
 
                 egui::Frame::new()
-                    .fill(BG_PANEL)
+                    .fill(BG_CARD)
                     .stroke(Stroke::new(1.0, BORDER_SUBTLE))
                     .corner_radius(CornerRadius::same(8))
-                    .inner_margin(Margin::same(12))
+                    .inner_margin(Margin::same(14))
                     .show(ui, |ui| {
-                        ui.set_width(426.0);
+                        ui.set_width(444.0);
                         ui.vertical(|ui| {
                             ui.horizontal_wrapped(|ui| {
                                 for p in presets {
@@ -347,7 +367,7 @@ pub fn show_settings_modal(
                                     let btn = egui::Button::new(
                                         RichText::new(p.name()).size(12.0).color(fg).strong(),
                                     )
-                                    .fill(if selected { col } else { BG_CARD })
+                                    .fill(if selected { col } else { BG_ELEVATED })
                                     .stroke(Stroke::new(
                                         if selected { 1.5 } else { 1.0 },
                                         if selected { col } else { BORDER_STRONG },
@@ -359,10 +379,10 @@ pub fn show_settings_modal(
                                 }
                             });
 
-                            ui.add_space(8.0);
+                            ui.add_space(10.0);
                             let mut rgb = accent.rgb();
                             ui.horizontal(|ui| {
-                                ui.label(RichText::new("Custom Accent:").color(TEXT_SECONDARY));
+                                ui.label(RichText::new("Custom Accent").color(TEXT_SECONDARY));
                                 if ui.color_edit_button_srgb(&mut rgb).changed() {
                                     *accent = AccentTheme::Custom(rgb);
                                 }
@@ -370,7 +390,7 @@ pub fn show_settings_modal(
                         });
                     });
 
-                ui.add_space(10.0);
+                ui.add_space(12.0);
                 section_header(ui, "Global Recording Hotkeys");
                 ui.label(
                     RichText::new("Works globally even inside fullscreen applications")
@@ -380,16 +400,16 @@ pub fn show_settings_modal(
                 ui.add_space(4.0);
 
                 egui::Frame::new()
-                    .fill(BG_PANEL)
+                    .fill(BG_CARD)
                     .stroke(Stroke::new(1.0, BORDER_SUBTLE))
                     .corner_radius(CornerRadius::same(8))
-                    .inner_margin(Margin::same(12))
+                    .inner_margin(Margin::same(14))
                     .show(ui, |ui| {
-                        ui.set_width(426.0);
+                        ui.set_width(444.0);
                         ui.vertical(|ui| {
                             egui::Grid::new("hotkey_grid")
                                 .num_columns(2)
-                                .spacing([16.0, 8.0])
+                                .spacing([18.0, 10.0])
                                 .show(ui, |ui| {
                                     hotkey_picker(
                                         ui,
@@ -410,28 +430,55 @@ pub fn show_settings_modal(
                         });
                     });
 
-                ui.add_space(10.0);
+                ui.add_space(12.0);
                 section_header(ui, "Output Folder");
                 ui.add_space(4.0);
-                ui.horizontal(|ui| {
-                    ui.add(
-                        egui::TextEdit::singleline(&mut rec_settings.output_dir)
-                            .desired_width(340.0),
-                    );
-                    if ui.button("Browse").clicked() {
-                        if let Some(dir) = rfd::FileDialog::new().pick_folder() {
-                            rec_settings.output_dir = dir.to_string_lossy().into_owned();
-                        }
+                egui::Frame::new()
+                    .fill(BG_CARD)
+                    .stroke(Stroke::new(1.0, BORDER_SUBTLE))
+                    .corner_radius(CornerRadius::same(8))
+                    .inner_margin(Margin::same(14))
+                    .show(ui, |ui| {
+                        ui.set_width(444.0);
+                        ui.horizontal(|ui| {
+                            ui.add(
+                                egui::TextEdit::singleline(&mut rec_settings.output_dir)
+                                    .desired_width(348.0),
+                            );
+                            if ui.button("Browse").clicked() {
+                                if let Some(dir) = rfd::FileDialog::new().pick_folder() {
+                                    rec_settings.output_dir = dir.to_string_lossy().into_owned();
+                                }
+                            }
+                        });
+                    });
+
+                ui.add_space(14.0);
+                ui.separator();
+                ui.add_space(8.0);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let done_btn = egui::Button::new(
+                        RichText::new("Done").color(active_cta_fg).strong(),
+                    )
+                    .fill(active_acc)
+                    .stroke(Stroke::new(1.0, active_acc))
+                    .corner_radius(CornerRadius::same(6));
+                    if ui.add(done_btn).clicked() {
+                        done_clicked = true;
                     }
                 });
-                ui.add_space(4.0);
             });
         });
+
+    if done_clicked {
+        *open = false;
+    }
 }
 
 fn hotkey_picker(ui: &mut egui::Ui, label: &str, combo: &mut KeyCombo) {
     ui.label(RichText::new(label).color(TEXT_SECONDARY));
     egui::ComboBox::from_id_salt(label)
+        .width(170.0)
         .selected_text(combo.label())
         .show_ui(ui, |ui| {
             for vk in 0x70u16..=0x7Bu16 {

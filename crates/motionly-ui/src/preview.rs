@@ -1,5 +1,6 @@
+use crate::icons::{draw_pause_icon, draw_play_icon};
 use crate::theme::{
-    BG_BASE, BG_CARD, BG_ELEVATED, BG_HOVER, BG_PANEL, BORDER_STRONG, BORDER_SUBTLE, TEXT_MUTED,
+    BG_CARD, BG_ELEVATED, BG_HOVER, BG_PANEL, BORDER_STRONG, BORDER_SUBTLE, TEXT_MUTED,
     TEXT_PRIMARY, TEXT_SECONDARY, accent_color, accent_contrast_fg, format_timecode,
 };
 use egui::{Color32, Margin, Pos2, Rect, RichText, Sense, Stroke, Vec2};
@@ -7,6 +8,8 @@ use egui_wgpu::wgpu;
 use motionly_core::{AccentTheme, MotionlyProject, evaluate_timeline};
 use motionly_media::{GpuCompositor, VideoFrameCache};
 use uuid::Uuid;
+
+const STAGE_BG: Color32 = Color32::from_rgb(7, 7, 9); // #070709 matte black stage
 
 pub struct PreviewEngine {
     compositor: GpuCompositor,
@@ -117,9 +120,7 @@ fn transport_icon_button(
     tooltip: &str,
 ) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(28.0, 26.0), Sense::click());
-    let bg = if resp.is_pointer_button_down_on() {
-        BG_HOVER
-    } else if resp.hovered() {
+    let bg = if resp.is_pointer_button_down_on() || resp.hovered() {
         BG_HOVER
     } else {
         BG_CARD
@@ -182,6 +183,97 @@ fn transport_icon_button(
     resp.on_hover_text(tooltip)
 }
 
+fn draw_loop_icon(painter: &egui::Painter, center: Pos2, color: Color32) {
+    let stroke = Stroke::new(1.3, color);
+    // Top bar moving right + right hook down
+    painter.line_segment(
+        [Pos2::new(center.x - 4.5, center.y - 2.5), Pos2::new(center.x + 3.5, center.y - 2.5)],
+        stroke,
+    );
+    painter.line_segment(
+        [Pos2::new(center.x + 1.5, center.y - 4.5), Pos2::new(center.x + 4.0, center.y - 2.5)],
+        stroke,
+    );
+    painter.line_segment(
+        [Pos2::new(center.x + 1.5, center.y - 0.5), Pos2::new(center.x + 4.0, center.y - 2.5)],
+        stroke,
+    );
+    // Bottom bar moving left
+    painter.line_segment(
+        [Pos2::new(center.x - 3.5, center.y + 2.5), Pos2::new(center.x + 4.5, center.y + 2.5)],
+        stroke,
+    );
+    painter.line_segment(
+        [Pos2::new(center.x - 1.5, center.y + 0.5), Pos2::new(center.x - 4.0, center.y + 2.5)],
+        stroke,
+    );
+    painter.line_segment(
+        [Pos2::new(center.x - 1.5, center.y + 4.5), Pos2::new(center.x - 4.0, center.y + 2.5)],
+        stroke,
+    );
+}
+
+fn draw_speaker_icon(painter: &egui::Painter, center: Pos2, volume: f32, color: Color32) {
+    let body = vec![
+        Pos2::new(center.x - 5.5, center.y - 2.2),
+        Pos2::new(center.x - 3.0, center.y - 2.2),
+        Pos2::new(center.x, center.y - 4.8),
+        Pos2::new(center.x, center.y + 4.8),
+        Pos2::new(center.x - 3.0, center.y + 2.2),
+        Pos2::new(center.x - 5.5, center.y + 2.2),
+    ];
+    painter.add(egui::Shape::convex_polygon(body, color, Stroke::NONE));
+
+    if volume <= 0.01 {
+        let s = Stroke::new(1.3, color);
+        painter.line_segment(
+            [Pos2::new(center.x + 2.2, center.y - 2.4), Pos2::new(center.x + 5.8, center.y + 2.4)],
+            s,
+        );
+        painter.line_segment(
+            [Pos2::new(center.x + 5.8, center.y - 2.4), Pos2::new(center.x + 2.2, center.y + 2.4)],
+            s,
+        );
+    } else {
+        let s = Stroke::new(1.25, color);
+        painter.line_segment(
+            [Pos2::new(center.x + 2.3, center.y - 2.2), Pos2::new(center.x + 2.3, center.y + 2.2)],
+            s,
+        );
+        if volume > 0.55 {
+            painter.line_segment(
+                [Pos2::new(center.x + 4.6, center.y - 3.8), Pos2::new(center.x + 4.6, center.y + 3.8)],
+                s,
+            );
+        }
+    }
+}
+
+fn draw_corner_reticles(painter: &egui::Painter, rect: Rect, len: f32, color: Color32) {
+    let stroke = Stroke::new(1.0, color);
+    let corners = [
+        (rect.left_top(), Vec2::new(len, 0.0), Vec2::new(0.0, len)),
+        (rect.right_top(), Vec2::new(-len, 0.0), Vec2::new(0.0, len)),
+        (rect.left_bottom(), Vec2::new(len, 0.0), Vec2::new(0.0, -len)),
+        (rect.right_bottom(), Vec2::new(-len, 0.0), Vec2::new(0.0, -len)),
+    ];
+    for (pt, dx, dy) in corners {
+        painter.line_segment([pt, pt + dx], stroke);
+        painter.line_segment([pt, pt + dy], stroke);
+    }
+}
+
+fn resolution_badge(w: u32, h: u32) -> String {
+    match h {
+        2160 => "4K".to_string(),
+        1440 => "1440p".to_string(),
+        1080 => "1080p".to_string(),
+        720 => "720p".to_string(),
+        _ if h > 0 => format!("{h}p"),
+        _ => format!("{w}×{h}"),
+    }
+}
+
 pub fn render_preview_panel(
     ui: &mut egui::Ui,
     preview_tex: Option<(egui::TextureId, u32, u32)>,
@@ -216,8 +308,8 @@ pub fn render_preview_panel(
                     Sense::hover(),
                 );
 
-                // Matte black stage
-                ui.painter().rect_filled(canvas_rect, 8.0, BG_BASE);
+                // Crisp #070709 matte black stage with 1px hairline border
+                ui.painter().rect_filled(canvas_rect, 8.0, STAGE_BG);
                 ui.painter().rect_stroke(
                     canvas_rect,
                     8.0,
@@ -239,45 +331,57 @@ pub fn render_preview_panel(
                         Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
                         Color32::WHITE,
                     );
-                    // Crisp 1px hairline border around the 16:9 video frame
+                    // Crisp 1px hairline border around the video frame
                     ui.painter().rect_stroke(
                         vid_rect,
                         1.0,
-                        Stroke::new(1.0, BORDER_SUBTLE),
+                        Stroke::new(1.0, Color32::from_rgb(44, 44, 54)),
                         egui::StrokeKind::Outside,
                     );
 
-                    // Sleek monochrome zoom pill in top-left when zoomed
-                    if let Some(ev) = eval {
-                        if ev.camera.zoom > 1.01 {
-                            let badge_pos = vid_rect.min + Vec2::new(10.0, 10.0);
-                            let badge_rect =
-                                Rect::from_min_size(badge_pos, Vec2::new(104.0, 22.0));
-                            ui.painter().rect_filled(
-                                badge_rect,
-                                5.0,
-                                Color32::from_rgba_unmultiplied(9, 9, 11, 220),
-                            );
-                            ui.painter().rect_stroke(
-                                badge_rect,
-                                5.0,
-                                Stroke::new(1.0, BORDER_STRONG),
-                                egui::StrokeKind::Inside,
-                            );
-                            ui.painter().circle_filled(
-                                Pos2::new(badge_rect.left() + 11.0, badge_rect.center().y),
-                                2.5,
-                                acc,
-                            );
-                            ui.painter().text(
-                                Pos2::new(badge_rect.left() + 19.0, badge_rect.center().y),
-                                egui::Align2::LEFT_CENTER,
-                                format!("ZOOM {:.2}×", ev.camera.zoom),
-                                egui::FontId::monospace(10.5),
-                                TEXT_PRIMARY,
-                            );
-                        }
+                    // Top-left floating resolution & camera zoom pill
+                    let res_tag = resolution_badge(project.canvas_width, project.canvas_height);
+                    let zoom_val = eval.map(|e| e.camera.zoom).unwrap_or(1.0);
+                    let is_zoomed = zoom_val > 1.01;
+                    let pill_text = if is_zoomed {
+                        format!("{res_tag}  •  ZOOM {zoom_val:.2}x")
+                    } else {
+                        res_tag
+                    };
+                    let pill_font = egui::FontId::monospace(10.5);
+                    let pill_galley = ui.painter().layout_no_wrap(
+                        pill_text.clone(),
+                        pill_font.clone(),
+                        TEXT_PRIMARY,
+                    );
+                    let pill_w = (pill_galley.size().x + 26.0).max(58.0);
+                    let badge_pos = vid_rect.min + Vec2::new(10.0, 10.0);
+                    let badge_rect = Rect::from_min_size(badge_pos, Vec2::new(pill_w, 22.0));
+                    ui.painter().rect_filled(
+                        badge_rect,
+                        6.0,
+                        Color32::from_rgba_unmultiplied(7, 7, 9, 222),
+                    );
+                    ui.painter().rect_stroke(
+                        badge_rect,
+                        6.0,
+                        Stroke::new(1.0, if is_zoomed { BORDER_STRONG } else { BORDER_SUBTLE }),
+                        egui::StrokeKind::Inside,
+                    );
+                    ui.painter().circle_filled(
+                        Pos2::new(badge_rect.left() + 10.0, badge_rect.center().y),
+                        2.5,
+                        if is_zoomed { acc } else { TEXT_MUTED },
+                    );
+                    ui.painter().text(
+                        Pos2::new(badge_rect.left() + 18.0, badge_rect.center().y),
+                        egui::Align2::LEFT_CENTER,
+                        pill_text,
+                        pill_font,
+                        if is_zoomed { TEXT_PRIMARY } else { TEXT_SECONDARY },
+                    );
 
+                    if let Some(ev) = eval {
                         // Interactive text overlay drag handles
                         for txt in &ev.text_overlays {
                             let cx = vid_rect.left() + txt.overlay.x * vid_rect.width();
@@ -384,26 +488,27 @@ pub fn render_preview_panel(
                         }
                     }
                 } else {
+                    draw_corner_reticles(ui.painter(), canvas_rect.shrink(14.0), 14.0, BORDER_SUBTLE);
                     let center = canvas_rect.center();
                     ui.painter().text(
-                        center - Vec2::new(0.0, 12.0),
+                        center - Vec2::new(0.0, 11.0),
                         egui::Align2::CENTER_CENTER,
                         "NO ACTIVE SIGNAL",
                         egui::FontId::monospace(11.0),
                         TEXT_SECONDARY,
                     );
                     ui.painter().text(
-                        center + Vec2::new(0.0, 10.0),
+                        center + Vec2::new(0.0, 11.0),
                         egui::Align2::CENTER_CENTER,
                         "Record your screen or import a video/audio file to start editing",
-                        egui::FontId::proportional(13.0),
+                        egui::FontId::proportional(12.5),
                         TEXT_MUTED,
                     );
                 }
 
                 ui.add_space(6.0);
 
-                // Crisp Vector Transport Bar
+                // Compact Vector Transport Bar
                 egui::Frame::new()
                     .fill(BG_ELEVATED)
                     .stroke(Stroke::new(1.0, BORDER_SUBTLE))
@@ -434,7 +539,7 @@ pub fn render_preview_panel(
                                 action = PreviewAction::StepFrame(-1);
                             }
 
-                            // Prominent filled Play/Pause button with vector glyph + contrast fg
+                            // Crisp high-contrast Play/Pause button (acc + acc_fg)
                             let (play_rect, play_resp) = ui.allocate_exact_size(
                                 Vec2::new(78.0, 26.0),
                                 Sense::click(),
@@ -444,45 +549,20 @@ pub fn render_preview_panel(
                                     acc.r(),
                                     acc.g(),
                                     acc.b(),
-                                    230,
+                                    226,
                                 )
                             } else {
                                 acc
                             };
                             ui.painter().rect_filled(play_rect, 6.0, play_fill);
-                            let icon_x = play_rect.left() + 14.0;
-                            let icon_y = play_rect.center().y;
+                            let icon_center = Pos2::new(play_rect.left() + 14.5, play_rect.center().y);
                             if is_playing {
-                                ui.painter().rect_filled(
-                                    Rect::from_center_size(
-                                        Pos2::new(icon_x - 2.5, icon_y),
-                                        Vec2::new(2.8, 9.5),
-                                    ),
-                                    1.0,
-                                    acc_fg,
-                                );
-                                ui.painter().rect_filled(
-                                    Rect::from_center_size(
-                                        Pos2::new(icon_x + 2.5, icon_y),
-                                        Vec2::new(2.8, 9.5),
-                                    ),
-                                    1.0,
-                                    acc_fg,
-                                );
+                                draw_pause_icon(ui.painter(), icon_center, 11.5, acc_fg);
                             } else {
-                                let tri = vec![
-                                    Pos2::new(icon_x - 3.5, icon_y - 5.0),
-                                    Pos2::new(icon_x - 3.5, icon_y + 5.0),
-                                    Pos2::new(icon_x + 4.5, icon_y),
-                                ];
-                                ui.painter().add(egui::Shape::convex_polygon(
-                                    tri,
-                                    acc_fg,
-                                    Stroke::NONE,
-                                ));
+                                draw_play_icon(ui.painter(), icon_center, 12.0, acc_fg);
                             }
                             ui.painter().text(
-                                Pos2::new(play_rect.left() + 26.0, icon_y),
+                                Pos2::new(play_rect.left() + 26.0, play_rect.center().y),
                                 egui::Align2::LEFT_CENTER,
                                 if is_playing { "Pause" } else { "Play" },
                                 egui::FontId::proportional(12.0),
@@ -502,20 +582,52 @@ pub fn render_preview_panel(
                                 action = PreviewAction::StepFrame(1);
                             }
 
-                            let loop_btn = egui::Button::new(
-                                RichText::new("Loop")
-                                    .size(11.5)
-                                    .strong()
-                                    .color(if loop_playback { acc_fg } else { TEXT_SECONDARY }),
-                            )
-                            .fill(if loop_playback { acc } else { BG_CARD })
-                            .stroke(Stroke::new(
-                                1.0,
-                                if loop_playback { acc } else { BORDER_SUBTLE },
-                            ))
-                            .corner_radius(5.0)
-                            .min_size(Vec2::new(46.0, 26.0));
-                            if ui.add(loop_btn).on_hover_text("Toggle Loop Playback").clicked() {
+                            // Vector Loop toggle button
+                            let (loop_rect, loop_resp) = ui.allocate_exact_size(
+                                Vec2::new(56.0, 26.0),
+                                Sense::click(),
+                            );
+                            let loop_fg = if loop_playback {
+                                acc_fg
+                            } else if loop_resp.hovered() {
+                                TEXT_PRIMARY
+                            } else {
+                                TEXT_SECONDARY
+                            };
+                            let loop_bg = if loop_playback {
+                                acc
+                            } else if loop_resp.hovered() {
+                                BG_HOVER
+                            } else {
+                                BG_CARD
+                            };
+                            let loop_border = if loop_playback {
+                                acc
+                            } else if loop_resp.hovered() {
+                                BORDER_STRONG
+                            } else {
+                                BORDER_SUBTLE
+                            };
+                            ui.painter().rect_filled(loop_rect, 5.0, loop_bg);
+                            ui.painter().rect_stroke(
+                                loop_rect,
+                                5.0,
+                                Stroke::new(1.0, loop_border),
+                                egui::StrokeKind::Inside,
+                            );
+                            draw_loop_icon(
+                                ui.painter(),
+                                Pos2::new(loop_rect.left() + 13.0, loop_rect.center().y),
+                                loop_fg,
+                            );
+                            ui.painter().text(
+                                Pos2::new(loop_rect.left() + 22.0, loop_rect.center().y),
+                                egui::Align2::LEFT_CENTER,
+                                "Loop",
+                                egui::FontId::proportional(11.5),
+                                loop_fg,
+                            );
+                            if loop_resp.on_hover_text("Toggle Loop Playback").clicked() {
                                 action = PreviewAction::ToggleLoop;
                             }
 
@@ -523,10 +635,11 @@ pub fn render_preview_panel(
                             ui.separator();
                             ui.add_space(4.0);
 
+                            // Tabular monospace timecode
                             ui.label(
                                 RichText::new(format_timecode(playhead_sec))
                                     .monospace()
-                                    .size(12.0)
+                                    .size(12.5)
                                     .strong()
                                     .color(TEXT_PRIMARY),
                             );
@@ -537,6 +650,7 @@ pub fn render_preview_panel(
                                     .color(TEXT_MUTED),
                             );
 
+                            // Clean right-aligned volume control with vector mute toggle & trailing fill slider
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
@@ -548,20 +662,41 @@ pub fn render_preview_panel(
                                         ))
                                         .monospace()
                                         .size(10.5)
-                                        .color(TEXT_MUTED),
+                                        .color(TEXT_SECONDARY),
                                     );
-                                    ui.spacing_mut().slider_width = 76.0;
-                                    ui.add(
-                                        egui::Slider::new(master_volume, 0.0..=1.5)
-                                            .show_value(false)
-                                            .max_decimals(2),
+                                    ui.scope(|ui| {
+                                        ui.visuals_mut().slider_trailing_fill = true;
+                                        ui.visuals_mut().selection.bg_fill =
+                                            Color32::from_rgba_unmultiplied(
+                                                acc.r(),
+                                                acc.g(),
+                                                acc.b(),
+                                                185,
+                                            );
+                                        ui.spacing_mut().slider_width = 76.0;
+                                        ui.add(
+                                            egui::Slider::new(master_volume, 0.0..=1.5)
+                                                .show_value(false)
+                                                .max_decimals(2),
+                                        );
+                                    });
+                                    let (vol_rect, vol_resp) = ui.allocate_exact_size(
+                                        Vec2::new(20.0, 20.0),
+                                        Sense::click(),
                                     );
-                                    ui.label(
-                                        RichText::new("VOL")
-                                            .monospace()
-                                            .size(10.0)
-                                            .color(TEXT_SECONDARY),
+                                    draw_speaker_icon(
+                                        ui.painter(),
+                                        vol_rect.center(),
+                                        *master_volume,
+                                        if vol_resp.hovered() {
+                                            TEXT_PRIMARY
+                                        } else {
+                                            TEXT_SECONDARY
+                                        },
                                     );
+                                    if vol_resp.on_hover_text("Toggle Master Mute").clicked() {
+                                        *master_volume = if *master_volume > 0.01 { 0.0 } else { 1.0 };
+                                    }
                                 },
                             );
                         });

@@ -5,14 +5,14 @@ use crate::inspector::{InspectorAction, InspectorTab, TimelineSelection, render_
 use crate::modals::{ExportModalAction, ExportModalState, show_export_modal, show_settings_modal};
 use crate::preview::{PreviewAction, PreviewEngine, render_preview_panel};
 use crate::theme::{
-    BG_BASE, BG_CARD, BG_PANEL, BORDER_SUBTLE, DANGER, TEXT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY,
-    accent_color, accent_contrast_fg, apply_studio_theme,
+    BG_BASE, BG_CARD, BG_PANEL, BORDER_SUBTLE, TEXT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY,
+    accent_color, accent_contrast_fg, apply_studio_theme, install_studio_fonts,
 };
 use crate::timeline_ui::{TimelineUiAction, TimelineUiState, render_timeline};
 use eframe::egui::{self, RichText, Stroke};
 use motionly_capture::{
     AudioDeviceInfo, HotkeyEvent, HotkeyListener, RecorderHandle, RecordingResult,
-    enumerate_audio_devices, enumerate_capture_sources, start_recording,
+    SourcePreviewer, enumerate_audio_devices, enumerate_capture_sources, start_recording,
 };
 use motionly_core::{
     AccentTheme, AudioClip, AudioTrack, CaptureSourceInfo, CommandHistory, MotionlyProject,
@@ -47,6 +47,7 @@ pub struct MotionlyApp {
     mic_audio_devices: Vec<AudioDeviceInfo>,
     dashboard: DashboardState,
     active_recorder: Option<RecorderHandle>,
+    source_previewer: Option<SourcePreviewer>,
     hotkeys: HotkeyListener,
 
     // Editor & Media state
@@ -94,6 +95,7 @@ impl MotionlyApp {
         let hotkeys = HotkeyListener::start(rec_settings.hotkeys.clone());
 
         let accent = AccentTheme::Monochrome;
+        install_studio_fonts(&cc.egui_ctx);
         apply_studio_theme(&cc.egui_ctx, accent);
 
         Self {
@@ -108,6 +110,7 @@ impl MotionlyApp {
             mic_audio_devices,
             dashboard: DashboardState::default(),
             active_recorder: None,
+            source_previewer: None,
             hotkeys,
             preview_engine,
             frame_cache: Arc::new(VideoFrameCache::new(64)),
@@ -149,6 +152,7 @@ impl MotionlyApp {
         if self.active_recorder.is_some() {
             return;
         }
+        self.source_previewer = None;
         let Some(src) = self
             .sources
             .iter()
@@ -615,7 +619,7 @@ impl eframe::App for MotionlyApp {
             ctx.request_repaint();
         }
 
-        // Poll active recording preview & stats + floating HUD
+        // Poll active recording OR lightweight pre-recording source preview
         let mut rec_stats = None;
         if let Some(rec) = &self.active_recorder {
             let st = rec.stats();
@@ -635,19 +639,60 @@ impl eframe::App for MotionlyApp {
                     }
                 }
             }
-            match show_floating_hud(&ctx, &st, self.accent) {
-                HudAction::PauseResume => {
-                    rec.toggle_pause();
+            if self.dashboard.show_floating_hud {
+                match show_floating_hud(&ctx, &st, self.accent) {
+                    HudAction::PauseResume => {
+                        rec.toggle_pause();
+                    }
+                    HudAction::Stop => {
+                        self.stop_capture_and_load();
+                        ctx.request_repaint();
+                        return;
+                    }
+                    HudAction::None => {}
                 }
-                HudAction::Stop => {
-                    self.stop_capture_and_load();
-                    ctx.request_repaint();
-                    return;
-                }
-                HudAction::None => {}
             }
             rec_stats = Some(st);
             ctx.request_repaint_after(std::time::Duration::from_millis(33));
+        } else if self.mode == StudioMode::Recorder {
+            let desired = self
+                .sources
+                .iter()
+                .find(|s| Some(s.id.as_str()) == self.dashboard.selected_source_id.as_deref())
+                .cloned();
+            if let Some(src) = desired {
+                let need_restart = self
+                    .source_previewer
+                    .as_ref()
+                    .map(|p| p.source_id() != src.id)
+                    .unwrap_or(true);
+                if need_restart {
+                    self.source_previewer = None;
+                    self.dashboard.preview_texture = None;
+                    self.source_previewer = Some(SourcePreviewer::start(src.id, src.kind));
+                }
+                if let Some(sp) = &self.source_previewer {
+                    if let Some(prev) = sp.latest() {
+                        let img = egui::ColorImage::from_rgba_unmultiplied(
+                            [prev.width as usize, prev.height as usize],
+                            &prev.rgba,
+                        );
+                        match &mut self.dashboard.preview_texture {
+                            Some(tex) => tex.set(img, egui::TextureOptions::LINEAR),
+                            None => {
+                                self.dashboard.preview_texture = Some(ctx.load_texture(
+                                    "rec_live_preview",
+                                    img,
+                                    egui::TextureOptions::LINEAR,
+                                ));
+                            }
+                        }
+                    }
+                }
+                ctx.request_repaint_after(std::time::Duration::from_millis(180));
+            }
+        } else {
+            self.source_previewer = None;
         }
 
         // Poll background Export Progress
@@ -766,16 +811,6 @@ impl eframe::App for MotionlyApp {
                                 self.is_playing = false;
                                 self.audio_playback.set_playing(false);
                                 self.export_modal.open = true;
-                            }
-                        } else if self.active_recorder.is_some() {
-                            let stop_btn = egui::Button::new(
-                                RichText::new("Stop Recording")
-                                    .strong()
-                                    .color(egui::Color32::WHITE),
-                            )
-                            .fill(DANGER);
-                            if ui.add(stop_btn).clicked() {
-                                self.stop_capture_and_load();
                             }
                         }
 

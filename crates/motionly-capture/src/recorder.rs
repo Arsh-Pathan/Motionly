@@ -319,7 +319,7 @@ fn video_capture_loop(
                     .copy_texture_to_bgra(&retained_gpu, &staging, cur_in_w, cur_in_h, &mut bgra_buf)
                     .is_ok()
                 {
-                    let prev = downsample_bgra_to_rgba(&bgra_buf, cur_in_w, cur_in_h, 480);
+                    let prev = downsample_bgra_to_rgba(&bgra_buf, cur_in_w, cur_in_h, 960);
                     *latest_preview.lock() = Some(prev);
                 }
             }
@@ -461,5 +461,86 @@ impl RecorderHandle {
             fps: self.fps,
             used_hardware_encoder: video_out.used_hw,
         })
+    }
+}
+
+/// Lightweight ~4 FPS WGC preview sampler for the pre-recording Recorder stage.
+pub struct SourcePreviewer {
+    stop_flag: Arc<AtomicBool>,
+    latest: Arc<Mutex<Option<CapturePreviewFrame>>>,
+    source_id: String,
+    join: Option<JoinHandle<()>>,
+}
+
+impl SourcePreviewer {
+    pub fn start(source_id: String, source: CaptureSourceKind) -> Self {
+        let stop_flag = Arc::new(AtomicBool::new(false));
+        let latest = Arc::new(Mutex::new(None));
+        let stop_c = stop_flag.clone();
+        let latest_c = latest.clone();
+
+        let join = std::thread::Builder::new()
+            .name("motionly-src-preview".into())
+            .spawn(move || {
+                let Ok(d3d) = D3D11Context::new() else {
+                    return;
+                };
+                let Ok(mut wgc) = WgcSession::start(&d3d, &source, true) else {
+                    return;
+                };
+                let mut cur_w = wgc.width;
+                let mut cur_h = wgc.height;
+                let Ok(mut staging) = d3d.create_staging_texture(cur_w, cur_h) else {
+                    return;
+                };
+                let mut bgra = Vec::new();
+
+                while !stop_c.load(Ordering::Relaxed) {
+                    if let Ok(Some((tex, w, h))) = wgc.try_get_latest_texture(&d3d) {
+                        if w != cur_w || h != cur_h {
+                            cur_w = w;
+                            cur_h = h;
+                            if let Ok(st) = d3d.create_staging_texture(w, h) {
+                                staging = st;
+                            } else {
+                                break;
+                            }
+                        }
+                        if d3d
+                            .copy_texture_to_bgra(&tex, &staging, cur_w, cur_h, &mut bgra)
+                            .is_ok()
+                        {
+                            let frame = downsample_bgra_to_rgba(&bgra, cur_w, cur_h, 960);
+                            *latest_c.lock() = Some(frame);
+                        }
+                    }
+                    std::thread::sleep(Duration::from_millis(220));
+                }
+            })
+            .ok();
+
+        Self {
+            stop_flag,
+            latest,
+            source_id,
+            join,
+        }
+    }
+
+    pub fn source_id(&self) -> &str {
+        &self.source_id
+    }
+
+    pub fn latest(&self) -> Option<CapturePreviewFrame> {
+        self.latest.lock().clone()
+    }
+}
+
+impl Drop for SourcePreviewer {
+    fn drop(&mut self) {
+        self.stop_flag.store(true, Ordering::Relaxed);
+        if let Some(j) = self.join.take() {
+            let _ = j.join();
+        }
     }
 }

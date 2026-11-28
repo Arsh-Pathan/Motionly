@@ -9,5 +9,8 @@ pub mod wgc;
 
 pub use audio::{AudioDeviceInfo, AudioLevelMeter, enumerate_audio_devices};
 pub use hotkeys::{HotkeyEvent, HotkeyListener};
-pub use recorder::{CapturePreviewFrame, RecorderHandle, RecorderStats, RecordingResult, start_recording};
+pub use recorder::{
+    CapturePreviewFrame, RecorderHandle, RecorderStats, RecordingResult, SourcePreviewer,
+    start_recording,
+};
 pub use sources::{enumerate_capture_sources, enumerate_monitors, enumerate_windows};

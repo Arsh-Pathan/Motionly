@@ -1,6 +1,6 @@
 use crate::theme::{
-    BG_CARD, BG_ELEVATED, BORDER_STRONG, BORDER_SUBTLE, DANGER, TEXT_PRIMARY, TEXT_SECONDARY,
-    accent_color, format_timecode,
+    BG_CARD, BG_ELEVATED, BG_PANEL, BORDER_STRONG, BORDER_SUBTLE, DANGER, TEXT_PRIMARY,
+    TEXT_SECONDARY, accent_color, format_timecode,
 };
 use egui::{Color32, CornerRadius, RichText, Stroke, Vec2};
 use motionly_capture::RecorderStats;
@@ -24,16 +24,17 @@ pub fn show_floating_hud(
     let builder = egui::ViewportBuilder::default()
         .with_title("Motionly Recorder")
         .with_inner_size([430.0, 54.0])
+        .with_position([24.0, 24.0])
         .with_always_on_top()
         .with_decorations(false)
         .with_resizable(false)
-        .with_transparent(true);
+        .with_transparent(false);
 
     ctx.show_viewport_immediate(vp_id, builder, |ui, _class| {
         let frame = egui::Frame::new()
-            .fill(Color32::from_rgb(12, 12, 15))
-            .stroke(Stroke::new(1.0, Color32::from_rgb(58, 58, 68)))
-            .corner_radius(16.0)
+            .fill(BG_PANEL)
+            .stroke(Stroke::new(1.0, BORDER_STRONG))
+            .corner_radius(0.0)
             .inner_margin(egui::Margin::symmetric(14, 9));
 
         egui::CentralPanel::default().frame(frame).show(ui, |ui| {
@@ -52,6 +53,7 @@ pub fn show_floating_hud(
                 };
                 let (dot_rect, drag_resp) =
                     ui.allocate_exact_size(Vec2::splat(16.0), egui::Sense::drag());
+                let drag_resp = drag_resp.on_hover_cursor(egui::CursorIcon::Grab);
                 if !stats.paused {
                     ui.painter().circle_filled(
                         dot_rect.center(),
@@ -82,13 +84,13 @@ pub fn show_floating_hud(
                 egui::Frame::new()
                     .fill(BG_ELEVATED)
                     .stroke(Stroke::new(1.0, BORDER_SUBTLE))
-                    .corner_radius(CornerRadius::same(10))
-                    .inner_margin(egui::Margin::symmetric(8, 2))
+                    .corner_radius(CornerRadius::same(6))
+                    .inner_margin(egui::Margin::symmetric(8, 3))
                     .show(ui, |ui| {
                         ui.label(
                             RichText::new(format!("{:.0} FPS", stats.current_fps))
                                 .monospace()
-                                .size(10.5)
+                                .size(11.0)
                                 .color(TEXT_SECONDARY),
                         );
                     });
@@ -102,7 +104,7 @@ pub fn show_floating_hud(
                     )
                     .fill(DANGER)
                     .stroke(Stroke::NONE)
-                    .corner_radius(14.0);
+                    .corner_radius(CornerRadius::same(6));
                     if ui.add(stop_btn).clicked() {
                         action = HudAction::Stop;
                     }
@@ -113,7 +115,7 @@ pub fn show_floating_hud(
                     )
                     .fill(BG_CARD)
                     .stroke(Stroke::new(1.0, BORDER_STRONG))
-                    .corner_radius(14.0);
+                    .corner_radius(CornerRadius::same(6));
                     if ui.add(pause_btn).clicked() {
                         action = HudAction::PauseResume;
                     }

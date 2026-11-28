@@ -1,7 +1,8 @@
 use crate::inspector::TimelineSelection;
 use crate::theme::{
-    BG_BASE, BG_CARD, BG_ELEVATED, BG_PANEL, BORDER_STRONG, BORDER_SUBTLE, DANGER, SUCCESS,
-    TEXT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY, accent_color, accent_contrast_fg, format_timecode,
+    BG_BASE, BG_CARD, BG_ELEVATED, BG_HOVER, BG_PANEL, BORDER_STRONG, BORDER_SUBTLE, DANGER,
+    SUCCESS, TEXT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY, accent_color, accent_contrast_fg,
+    format_timecode,
 };
 use egui::{Color32, Margin, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 use motionly_core::{AccentTheme, MotionlyProject, Timeline, ZoomKeyframe};
@@ -9,6 +10,9 @@ use uuid::Uuid;
 
 const CYAN_TRACK: Color32 = Color32::from_rgb(6, 182, 212);
 const AMBER_TRACK: Color32 = Color32::from_rgb(245, 158, 11);
+const EMERALD_WAVE: Color32 = Color32::from_rgb(52, 211, 153);
+const VIDEO_CLIP_BG: Color32 = Color32::from_rgb(31, 32, 40); // #1F2028
+const VIDEO_CLIP_BG_SEL: Color32 = Color32::from_rgb(42, 44, 55);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TimelineTool {
@@ -68,18 +72,218 @@ pub enum TimelineUiAction {
     AudioModified,
 }
 
-fn toolbar_button(ui: &mut egui::Ui, label: &str, tooltip: Option<&str>) -> egui::Response {
-    let btn = egui::Button::new(RichText::new(label).size(11.5).color(TEXT_PRIMARY))
-        .fill(BG_CARD)
-        .stroke(Stroke::new(1.0, BORDER_SUBTLE))
-        .corner_radius(5.0)
-        .min_size(Vec2::new(0.0, 24.0));
-    let resp = ui.add(btn);
+#[derive(Clone, Copy)]
+enum ToolGlyph {
+    Select,
+    Razor,
+    Split,
+    Merge,
+    Zoom,
+    Text,
+    AddTrack,
+    Delete,
+    Snap,
+}
+
+fn draw_tool_glyph(painter: &egui::Painter, center: Pos2, glyph: ToolGlyph, color: Color32) {
+    let s = Stroke::new(1.3, color);
+    match glyph {
+        ToolGlyph::Select => {
+            let arrow = vec![
+                Pos2::new(center.x - 3.5, center.y - 4.5),
+                Pos2::new(center.x + 3.5, center.y + 0.5),
+                Pos2::new(center.x - 0.5, center.y + 1.2),
+                Pos2::new(center.x - 3.5, center.y + 4.5),
+            ];
+            painter.add(egui::Shape::convex_polygon(arrow, color, Stroke::NONE));
+        }
+        ToolGlyph::Razor => {
+            painter.line_segment(
+                [Pos2::new(center.x - 2.5, center.y + 4.5), Pos2::new(center.x + 2.5, center.y - 4.5)],
+                Stroke::new(1.5, color),
+            );
+            painter.line_segment(
+                [Pos2::new(center.x - 3.5, center.y - 2.0), Pos2::new(center.x + 3.5, center.y + 2.0)],
+                Stroke::new(1.1, color),
+            );
+        }
+        ToolGlyph::Split => {
+            painter.line_segment(
+                [Pos2::new(center.x, center.y - 4.5), Pos2::new(center.x, center.y + 4.5)],
+                Stroke::new(1.4, color),
+            );
+            painter.line_segment(
+                [Pos2::new(center.x - 4.0, center.y - 2.0), Pos2::new(center.x - 1.5, center.y)],
+                s,
+            );
+            painter.line_segment(
+                [Pos2::new(center.x - 4.0, center.y + 2.0), Pos2::new(center.x - 1.5, center.y)],
+                s,
+            );
+            painter.line_segment(
+                [Pos2::new(center.x + 4.0, center.y - 2.0), Pos2::new(center.x + 1.5, center.y)],
+                s,
+            );
+            painter.line_segment(
+                [Pos2::new(center.x + 4.0, center.y + 2.0), Pos2::new(center.x + 1.5, center.y)],
+                s,
+            );
+        }
+        ToolGlyph::Merge => {
+            painter.line_segment(
+                [Pos2::new(center.x - 4.5, center.y), Pos2::new(center.x - 1.0, center.y)],
+                s,
+            );
+            painter.line_segment(
+                [Pos2::new(center.x + 1.0, center.y), Pos2::new(center.x + 4.5, center.y)],
+                s,
+            );
+            painter.circle_filled(center, 1.8, color);
+        }
+        ToolGlyph::Zoom => {
+            painter.circle_stroke(Pos2::new(center.x - 1.0, center.y - 1.0), 3.2, s);
+            painter.line_segment(
+                [Pos2::new(center.x + 1.4, center.y + 1.4), Pos2::new(center.x + 4.2, center.y + 4.2)],
+                Stroke::new(1.5, color),
+            );
+        }
+        ToolGlyph::Text => {
+            painter.line_segment(
+                [Pos2::new(center.x - 4.0, center.y - 4.0), Pos2::new(center.x + 4.0, center.y - 4.0)],
+                Stroke::new(1.5, color),
+            );
+            painter.line_segment(
+                [Pos2::new(center.x, center.y - 4.0), Pos2::new(center.x, center.y + 4.5)],
+                Stroke::new(1.5, color),
+            );
+        }
+        ToolGlyph::AddTrack => {
+            painter.line_segment(
+                [Pos2::new(center.x - 3.8, center.y), Pos2::new(center.x + 3.8, center.y)],
+                Stroke::new(1.5, color),
+            );
+            painter.line_segment(
+                [Pos2::new(center.x, center.y - 3.8), Pos2::new(center.x, center.y + 3.8)],
+                Stroke::new(1.5, color),
+            );
+        }
+        ToolGlyph::Delete => {
+            painter.line_segment(
+                [Pos2::new(center.x - 3.5, center.y - 3.5), Pos2::new(center.x + 3.5, center.y + 3.5)],
+                Stroke::new(1.4, color),
+            );
+            painter.line_segment(
+                [Pos2::new(center.x + 3.5, center.y - 3.5), Pos2::new(center.x - 3.5, center.y + 3.5)],
+                Stroke::new(1.4, color),
+            );
+        }
+        ToolGlyph::Snap => {
+            painter.line_segment(
+                [Pos2::new(center.x - 3.0, center.y - 4.0), Pos2::new(center.x - 3.0, center.y + 1.5)],
+                Stroke::new(1.5, color),
+            );
+            painter.line_segment(
+                [Pos2::new(center.x + 3.0, center.y - 4.0), Pos2::new(center.x + 3.0, center.y + 1.5)],
+                Stroke::new(1.5, color),
+            );
+            painter.line_segment(
+                [Pos2::new(center.x - 3.0, center.y + 1.5), Pos2::new(center.x, center.y + 4.2)],
+                Stroke::new(1.5, color),
+            );
+            painter.line_segment(
+                [Pos2::new(center.x + 3.0, center.y + 1.5), Pos2::new(center.x, center.y + 4.2)],
+                Stroke::new(1.5, color),
+            );
+        }
+    }
+}
+
+fn icon_text_button(
+    ui: &mut egui::Ui,
+    glyph: ToolGlyph,
+    label: &str,
+    fill: Color32,
+    hover_fill: Color32,
+    border: Color32,
+    fg: Color32,
+    tooltip: Option<&str>,
+) -> egui::Response {
+    let font = egui::FontId::proportional(11.5);
+    let galley = ui.painter().layout_no_wrap(label.to_string(), font.clone(), fg);
+    let total_w = (24.0 + galley.size().x + 8.0).max(48.0);
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(total_w, 24.0), Sense::click());
+    let bg = if resp.hovered() { hover_fill } else { fill };
+    let bcol = if resp.hovered() && border == BORDER_SUBTLE {
+        BORDER_STRONG
+    } else {
+        border
+    };
+    ui.painter().rect_filled(rect, 5.0, bg);
+    ui.painter().rect_stroke(rect, 5.0, Stroke::new(1.0, bcol), egui::StrokeKind::Inside);
+    draw_tool_glyph(ui.painter(), Pos2::new(rect.left() + 12.0, rect.center().y), glyph, fg);
+    ui.painter().text(
+        Pos2::new(rect.left() + 21.0, rect.center().y),
+        egui::Align2::LEFT_CENTER,
+        label,
+        font,
+        fg,
+    );
     if let Some(tip) = tooltip {
         resp.on_hover_text(tip)
     } else {
         resp
     }
+}
+
+fn toolbar_button(
+    ui: &mut egui::Ui,
+    glyph: ToolGlyph,
+    label: &str,
+    tooltip: Option<&str>,
+) -> egui::Response {
+    icon_text_button(
+        ui,
+        glyph,
+        label,
+        BG_CARD,
+        BG_HOVER,
+        BORDER_SUBTLE,
+        TEXT_PRIMARY,
+        tooltip,
+    )
+}
+
+fn segmented_tool_pill(
+    ui: &mut egui::Ui,
+    glyph: ToolGlyph,
+    label: &str,
+    active: bool,
+    acc: Color32,
+    acc_fg: Color32,
+) -> egui::Response {
+    let font = egui::FontId::proportional(11.5);
+    let fg = if active { acc_fg } else { TEXT_SECONDARY };
+    let galley = ui.painter().layout_no_wrap(label.to_string(), font.clone(), fg);
+    let w = (22.0 + galley.size().x + 8.0).max(74.0);
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, 22.0), Sense::click());
+    let bg = if active {
+        acc
+    } else if resp.hovered() {
+        BG_ELEVATED
+    } else {
+        Color32::TRANSPARENT
+    };
+    ui.painter().rect_filled(rect, 5.0, bg);
+    let draw_fg = if !active && resp.hovered() { TEXT_PRIMARY } else { fg };
+    draw_tool_glyph(ui.painter(), Pos2::new(rect.left() + 11.0, rect.center().y), glyph, draw_fg);
+    ui.painter().text(
+        Pos2::new(rect.left() + 20.0, rect.center().y),
+        egui::Align2::LEFT_CENTER,
+        label,
+        font,
+        draw_fg,
+    );
+    resp
 }
 
 pub fn render_timeline(
@@ -103,46 +307,44 @@ pub fn render_timeline(
             ui.vertical(|ui| {
                 ui.set_width(ui.available_width());
 
-                // Pro NLE Toolbar
+                // Sleek Pro NLE Toolbar
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 5.0;
 
-                    // Segmented Select (V) / Razor (S) tool control
+                    // Segmented Select (V) | Razor (S) pill
                     egui::Frame::new()
                         .fill(BG_BASE)
                         .stroke(Stroke::new(1.0, BORDER_SUBTLE))
-                        .corner_radius(6.0)
+                        .corner_radius(7.0)
                         .inner_margin(Margin::same(2))
                         .show(ui, |ui| {
                             ui.horizontal(|ui| {
                                 ui.spacing_mut().item_spacing.x = 2.0;
-                                let sel_active = state.tool == TimelineTool::Select;
-                                let sel_btn = egui::Button::new(
-                                    RichText::new("Select (V)")
-                                        .size(11.5)
-                                        .strong()
-                                        .color(if sel_active { acc_fg } else { TEXT_SECONDARY }),
+                                if segmented_tool_pill(
+                                    ui,
+                                    ToolGlyph::Select,
+                                    "Select (V)",
+                                    state.tool == TimelineTool::Select,
+                                    acc,
+                                    acc_fg,
                                 )
-                                .fill(if sel_active { acc } else { Color32::TRANSPARENT })
-                                .stroke(Stroke::NONE)
-                                .corner_radius(4.0)
-                                .min_size(Vec2::new(0.0, 22.0));
-                                if ui.add(sel_btn).clicked() {
+                                .on_hover_text("Select & Trim Tool (V)")
+                                .clicked()
+                                {
                                     state.tool = TimelineTool::Select;
                                 }
 
-                                let raz_active = state.tool == TimelineTool::Razor;
-                                let raz_btn = egui::Button::new(
-                                    RichText::new("Razor (S)")
-                                        .size(11.5)
-                                        .strong()
-                                        .color(if raz_active { acc_fg } else { TEXT_SECONDARY }),
+                                if segmented_tool_pill(
+                                    ui,
+                                    ToolGlyph::Razor,
+                                    "Razor (S)",
+                                    state.tool == TimelineTool::Razor,
+                                    acc,
+                                    acc_fg,
                                 )
-                                .fill(if raz_active { acc } else { Color32::TRANSPARENT })
-                                .stroke(Stroke::NONE)
-                                .corner_radius(4.0)
-                                .min_size(Vec2::new(0.0, 22.0));
-                                if ui.add(raz_btn).clicked() {
+                                .on_hover_text("Razor Cut Tool (S)")
+                                .clicked()
+                                {
                                     state.tool = TimelineTool::Razor;
                                 }
                             });
@@ -150,63 +352,112 @@ pub fn render_timeline(
 
                     ui.separator();
 
-                    if toolbar_button(ui, "Split", Some("Split selected clip at playhead (S)"))
-                        .clicked()
+                    if toolbar_button(
+                        ui,
+                        ToolGlyph::Split,
+                        "Split",
+                        Some("Split selected clip at playhead (S)"),
+                    )
+                    .clicked()
                     {
                         action = TimelineUiAction::SplitAtPlayhead;
                     }
-                    if toolbar_button(ui, "Merge", Some("Merge selected clip with next"))
-                        .clicked()
+                    if toolbar_button(
+                        ui,
+                        ToolGlyph::Merge,
+                        "Merge",
+                        Some("Merge selected clip with next"),
+                    )
+                    .clicked()
                     {
                         action = TimelineUiAction::MergeSelected;
                     }
-                    if toolbar_button(ui, "+ Zoom (Z)", Some("Add zoom keyframe at playhead (Z)"))
-                        .clicked()
+                    if toolbar_button(
+                        ui,
+                        ToolGlyph::Zoom,
+                        "Zoom (Z)",
+                        Some("Add zoom keyframe at playhead (Z)"),
+                    )
+                    .clicked()
                     {
                         action = TimelineUiAction::AddZoomAt(*playhead_sec);
                     }
-                    if toolbar_button(ui, "+ Text (T)", Some("Add text overlay at playhead (T)"))
-                        .clicked()
+                    if toolbar_button(
+                        ui,
+                        ToolGlyph::Text,
+                        "Text (T)",
+                        Some("Add text overlay at playhead (T)"),
+                    )
+                    .clicked()
                     {
                         action = TimelineUiAction::AddTextAt(*playhead_sec);
                     }
-                    if toolbar_button(ui, "+ Video", Some("Add Video Track")).clicked() {
+                    if toolbar_button(ui, ToolGlyph::AddTrack, "Video", Some("Add Video Track"))
+                        .clicked()
+                    {
                         action = TimelineUiAction::AddVideoTrack;
                     }
-                    if toolbar_button(ui, "+ Audio", Some("Add Audio Track")).clicked() {
+                    if toolbar_button(ui, ToolGlyph::AddTrack, "Audio", Some("Add Audio Track"))
+                        .clicked()
+                    {
                         action = TimelineUiAction::AddAudioTrack;
                     }
 
-                    let del_btn = egui::Button::new(
-                        RichText::new("Delete").size(11.5).color(DANGER),
-                    )
-                    .fill(Color32::from_rgba_unmultiplied(
+                    let del_fill = Color32::from_rgba_unmultiplied(
                         DANGER.r(),
                         DANGER.g(),
                         DANGER.b(),
                         22,
-                    ))
-                    .stroke(Stroke::new(
-                        1.0,
-                        Color32::from_rgba_unmultiplied(DANGER.r(), DANGER.g(), DANGER.b(), 100),
-                    ))
-                    .corner_radius(5.0)
-                    .min_size(Vec2::new(0.0, 24.0));
-                    if ui
-                        .add(del_btn)
-                        .on_hover_text("Delete selected item (Del)")
-                        .clicked()
+                    );
+                    let del_hover = Color32::from_rgba_unmultiplied(
+                        DANGER.r(),
+                        DANGER.g(),
+                        DANGER.b(),
+                        40,
+                    );
+                    let del_stroke = Color32::from_rgba_unmultiplied(
+                        DANGER.r(),
+                        DANGER.g(),
+                        DANGER.b(),
+                        110,
+                    );
+                    if icon_text_button(
+                        ui,
+                        ToolGlyph::Delete,
+                        "Delete",
+                        del_fill,
+                        del_hover,
+                        del_stroke,
+                        DANGER,
+                        Some("Delete selected item (Del)"),
+                    )
+                    .clicked()
                     {
                         action = TimelineUiAction::DeleteSelected;
                     }
 
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.spacing_mut().item_spacing.x = 6.0;
-                        ui.spacing_mut().slider_width = 96.0;
-                        ui.add(
-                            egui::Slider::new(&mut state.px_per_sec, 12.0..=260.0)
-                                .show_value(false),
+                        ui.label(
+                            RichText::new(format!(
+                                "{:.1}x · {:.0}px",
+                                state.px_per_sec / 70.0,
+                                state.px_per_sec
+                            ))
+                            .monospace()
+                            .size(10.5)
+                            .color(TEXT_SECONDARY),
                         );
+                        ui.scope(|ui| {
+                            ui.visuals_mut().slider_trailing_fill = true;
+                            ui.visuals_mut().selection.bg_fill =
+                                Color32::from_rgba_unmultiplied(acc.r(), acc.g(), acc.b(), 185);
+                            ui.spacing_mut().slider_width = 88.0;
+                            ui.add(
+                                egui::Slider::new(&mut state.px_per_sec, 12.0..=260.0)
+                                    .show_value(false),
+                            );
+                        });
                         ui.label(
                             RichText::new("ZOOM")
                                 .monospace()
@@ -214,27 +465,21 @@ pub fn render_timeline(
                                 .color(TEXT_MUTED),
                         );
 
-                        let snap_btn = egui::Button::new(
-                            RichText::new("Snap")
-                                .size(11.0)
-                                .strong()
-                                .color(if state.snap_enabled {
-                                    acc_fg
-                                } else {
-                                    TEXT_SECONDARY
-                                }),
-                        )
-                        .fill(if state.snap_enabled { acc } else { BG_CARD })
-                        .stroke(Stroke::new(
-                            1.0,
+                        if icon_text_button(
+                            ui,
+                            ToolGlyph::Snap,
+                            "Snap",
+                            if state.snap_enabled { acc } else { BG_CARD },
+                            if state.snap_enabled { acc } else { BG_HOVER },
                             if state.snap_enabled { acc } else { BORDER_SUBTLE },
-                        ))
-                        .corner_radius(5.0)
-                        .min_size(Vec2::new(46.0, 24.0));
-                        if ui
-                            .add(snap_btn)
-                            .on_hover_text("Toggle Playhead Snapping")
-                            .clicked()
+                            if state.snap_enabled {
+                                acc_fg
+                            } else {
+                                TEXT_SECONDARY
+                            },
+                            Some("Toggle Playhead Snapping"),
+                        )
+                        .clicked()
                         {
                             state.snap_enabled = !state.snap_enabled;
                         }
@@ -249,7 +494,7 @@ pub fn render_timeline(
                 ui.painter().rect_filled(div_rect, 0.0, BORDER_SUBTLE);
                 ui.add_space(5.0);
 
-                let header_w = 150.0;
+                let header_w = 156.0;
                 let ruler_h = 28.0;
                 let zoom_row_h = 30.0;
                 let text_row_h = 28.0;
@@ -712,9 +957,9 @@ pub fn render_timeline(
                                         let is_sel =
                                             *selection == TimelineSelection::VideoClip(clip.id);
                                         let fill = if is_sel {
-                                            Color32::from_rgb(38, 41, 49)
+                                            VIDEO_CLIP_BG_SEL
                                         } else {
-                                            Color32::from_rgb(28, 30, 36)
+                                            VIDEO_CLIP_BG
                                         };
                                         ui.painter().rect_filled(rect, 5.0, fill);
                                         ui.painter().rect_stroke(
@@ -727,12 +972,12 @@ pub fn render_timeline(
                                             egui::StrokeKind::Inside,
                                         );
 
-                                        // Bright white/accent top accent stripe (2.5px)
+                                        // Pure white 2px top edge on video clips
                                         let stripe = Rect::from_min_size(
                                             Pos2::new(rect.left() + 1.0, rect.top() + 1.0),
-                                            Vec2::new((rect.width() - 2.0).max(0.0), 2.5),
+                                            Vec2::new((rect.width() - 2.0).max(0.0), 2.0),
                                         );
-                                        ui.painter().rect_filled(stripe, 2.0, acc);
+                                        ui.painter().rect_filled(stripe, 1.5, Color32::WHITE);
 
                                         // Left & right trim grab handles
                                         if rect.width() > 22.0 {
@@ -966,9 +1211,9 @@ pub fn render_timeline(
                                         let is_sel =
                                             *selection == TimelineSelection::AudioClip(clip.id);
                                         let fill = if is_sel {
-                                            Color32::from_rgb(20, 32, 28)
+                                            Color32::from_rgb(18, 32, 27)
                                         } else {
-                                            Color32::from_rgb(16, 23, 21)
+                                            Color32::from_rgb(13, 22, 19)
                                         };
                                         ui.painter().rect_filled(rect, 5.0, fill);
                                         ui.painter().rect_stroke(
@@ -980,17 +1225,22 @@ pub fn render_timeline(
                                                     Color32::WHITE
                                                 } else {
                                                     Color32::from_rgba_unmultiplied(
-                                                        SUCCESS.r(),
-                                                        SUCCESS.g(),
-                                                        SUCCESS.b(),
+                                                        EMERALD_WAVE.r(),
+                                                        EMERALD_WAVE.g(),
+                                                        EMERALD_WAVE.b(),
                                                         140,
                                                     )
                                                 },
                                             ),
                                             egui::StrokeKind::Inside,
                                         );
+                                        let a_stripe = Rect::from_min_size(
+                                            Pos2::new(rect.left() + 1.0, rect.top() + 1.0),
+                                            Vec2::new((rect.width() - 2.0).max(0.0), 2.0),
+                                        );
+                                        ui.painter().rect_filled(a_stripe, 1.5, EMERALD_WAVE);
 
-                                        // Subtle center zero line & crisp waveform bars
+                                        // Subtle center zero line & crisp emerald/white waveform bars
                                         let clip_p = ui
                                             .painter()
                                             .with_clip_rect(rect.shrink2(Vec2::new(2.0, 2.0)));
@@ -1002,10 +1252,10 @@ pub fn render_timeline(
                                             Stroke::new(
                                                 1.0,
                                                 Color32::from_rgba_unmultiplied(
-                                                    SUCCESS.r(),
-                                                    SUCCESS.g(),
-                                                    SUCCESS.b(),
-                                                    45,
+                                                    EMERALD_WAVE.r(),
+                                                    EMERALD_WAVE.g(),
+                                                    EMERALD_WAVE.b(),
+                                                    48,
                                                 ),
                                             ),
                                         );
@@ -1016,7 +1266,7 @@ pub fn render_timeline(
                                             clip.source_in_sec,
                                             clip.source_out_sec,
                                             clip.source_duration_sec,
-                                            SUCCESS,
+                                            EMERALD_WAVE,
                                         );
 
                                         let font = egui::FontId::proportional(10.5);
@@ -1129,22 +1379,26 @@ pub fn render_timeline(
                                     Pos2::new(ruler_rect.right() + 7.0, bottom_y),
                                 ));
                                 ph_clip.line_segment(
-                                    [Pos2::new(ph_x, top_y + 4.0), Pos2::new(ph_x, bottom_y)],
+                                    [Pos2::new(ph_x, top_y + 12.0), Pos2::new(ph_x, bottom_y)],
                                     Stroke::new(1.8, DANGER),
                                 );
-                                // Crisp top diamond/chevron cap
-                                let cap = vec![
-                                    Pos2::new(ph_x - 5.5, top_y + 1.0),
-                                    Pos2::new(ph_x + 5.5, top_y + 1.0),
-                                    Pos2::new(ph_x + 5.5, top_y + 6.0),
-                                    Pos2::new(ph_x, top_y + 12.0),
-                                    Pos2::new(ph_x - 5.5, top_y + 6.0),
+                                // Crisp red diamond playhead handle
+                                let diamond = vec![
+                                    Pos2::new(ph_x, top_y + 1.0),
+                                    Pos2::new(ph_x + 6.0, top_y + 7.0),
+                                    Pos2::new(ph_x, top_y + 13.0),
+                                    Pos2::new(ph_x - 6.0, top_y + 7.0),
                                 ];
                                 ph_clip.add(egui::Shape::convex_polygon(
-                                    cap,
+                                    diamond,
                                     DANGER,
                                     Stroke::new(1.0, Color32::from_rgb(9, 9, 11)),
                                 ));
+                                ph_clip.circle_filled(
+                                    Pos2::new(ph_x, top_y + 7.0),
+                                    1.4,
+                                    Color32::from_rgba_unmultiplied(255, 255, 255, 200),
+                                );
                             }
                         });
                     });
@@ -1379,8 +1633,8 @@ fn draw_waveform(
     let cy = rect.center().y + 2.0;
     let half_h = (rect.height() * 0.34).max(3.0);
     let n_bars = ((rect.width() / 3.0) as usize).clamp(4, 240);
-    let bar_col = Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 175);
-    let crest_col = Color32::from_rgba_unmultiplied(210, 235, 225, 110);
+    let bar_col = Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 195);
+    let crest_col = Color32::from_rgba_unmultiplied(250, 250, 252, 165);
 
     for b in 0..n_bars {
         let frac = b as f64 / n_bars as f64;
@@ -1393,9 +1647,9 @@ fn draw_waveform(
             [Pos2::new(x, cy - h), Pos2::new(x, cy + h)],
             Stroke::new(1.5, bar_col),
         );
-        if h > 5.0 {
+        if h > 4.0 {
             painter.line_segment(
-                [Pos2::new(x, cy - h * 0.45), Pos2::new(x, cy + h * 0.45)],
+                [Pos2::new(x, cy - h * 0.42), Pos2::new(x, cy + h * 0.42)],
                 Stroke::new(1.2, crest_col),
             );
         }

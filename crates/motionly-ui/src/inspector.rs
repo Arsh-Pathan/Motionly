@@ -7,6 +7,7 @@ use motionly_core::{
     AccentTheme, EasingType, MotionlyProject, TextAnimation, TextTheme, TransitionKind,
     ZoomKeyframe, generate_auto_zoom_keyframes,
 };
+use std::ops::RangeInclusive;
 use uuid::Uuid;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -49,17 +50,16 @@ fn property_card<R>(
         .fill(BG_CARD)
         .stroke(Stroke::new(1.0, BORDER_SUBTLE))
         .corner_radius(8.0)
-        .inner_margin(Margin::same(10))
+        .inner_margin(Margin::same(11))
         .show(ui, |ui| {
             ui.vertical(|ui| {
                 let w = ui.available_width();
                 ui.set_width(w);
-                ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
-                ui.spacing_mut().slider_width = (w * 0.46).clamp(84.0, 148.0);
+                ui.spacing_mut().item_spacing = Vec2::new(6.0, 7.0);
                 ui.label(
                     RichText::new(title)
                         .monospace()
-                        .size(10.0)
+                        .size(10.5)
                         .strong()
                         .color(TEXT_MUTED),
                 );
@@ -70,6 +70,75 @@ fn property_card<R>(
         });
     ui.add_space(8.0);
     resp.inner
+}
+
+fn prop_slider<Num: egui::emath::Numeric>(
+    ui: &mut egui::Ui,
+    label: &str,
+    value: &mut Num,
+    range: RangeInclusive<Num>,
+    max_decimals: usize,
+) -> egui::Response {
+    let row_w = ui.available_width();
+    let label_w = (row_w * 0.40).clamp(78.0, 118.0);
+    let rem = (row_w - label_w - 6.0).max(88.0);
+
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        ui.allocate_ui_with_layout(
+            Vec2::new(label_w, 20.0),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                ui.set_width(label_w);
+                ui.add(
+                    egui::Label::new(RichText::new(label).size(12.5).color(TEXT_SECONDARY))
+                        .truncate(),
+                );
+            },
+        );
+        ui.spacing_mut().slider_width = (rem - 56.0).max(38.0);
+        ui.add(egui::Slider::new(value, range).max_decimals(max_decimals))
+    })
+    .inner
+}
+
+fn prop_combo(
+    ui: &mut egui::Ui,
+    id_salt: &str,
+    label: &str,
+    selected_text: &str,
+    add_contents: impl FnOnce(&mut egui::Ui),
+) {
+    let row_w = ui.available_width();
+    let label_w = (row_w * 0.40).clamp(78.0, 118.0);
+    let combo_w = (row_w - label_w - 6.0).max(88.0);
+
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        ui.allocate_ui_with_layout(
+            Vec2::new(label_w, 22.0),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                ui.set_width(label_w);
+                ui.add(
+                    egui::Label::new(RichText::new(label).size(12.5).color(TEXT_SECONDARY))
+                        .truncate(),
+                );
+            },
+        );
+        egui::ComboBox::from_id_salt(id_salt)
+            .selected_text(RichText::new(selected_text).size(12.0).color(TEXT_PRIMARY))
+            .width(combo_w)
+            .truncate()
+            .show_ui(ui, add_contents);
+    });
+}
+
+fn prop_checkbox(ui: &mut egui::Ui, checked: &mut bool, label: &str) -> egui::Response {
+    ui.checkbox(
+        checked,
+        RichText::new(label).size(12.5).color(TEXT_PRIMARY),
+    )
 }
 
 fn danger_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
@@ -135,11 +204,11 @@ pub fn render_inspector(
                 ui.set_width(ui.available_width());
                 ui.set_min_height(ui.available_height());
 
-                // Crisp Segmented Tab Bar
+                // Sleek Top Segmented Pill Tab Bar
                 egui::Frame::new()
                     .fill(BG_BASE)
                     .stroke(Stroke::new(1.0, BORDER_SUBTLE))
-                    .corner_radius(7.0)
+                    .corner_radius(9.0)
                     .inner_margin(Margin::same(3))
                     .show(ui, |ui| {
                         let inner_w = ui.available_width();
@@ -154,7 +223,8 @@ pub fn render_inspector(
                         let gap = 3.0;
                         let seg_w = ((inner_w - gap * (tabs.len() as f32 - 1.0))
                             / tabs.len() as f32)
-                            .max(36.0);
+                            .floor()
+                            .max(32.0);
 
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = gap;
@@ -162,13 +232,13 @@ pub fn render_inspector(
                                 let selected = *tab == t;
                                 let btn = egui::Button::new(
                                     RichText::new(label)
-                                        .size(11.5)
+                                        .size(12.0)
                                         .strong()
                                         .color(if selected { acc_fg } else { TEXT_SECONDARY }),
                                 )
                                 .fill(if selected { acc } else { Color32::TRANSPARENT })
                                 .stroke(Stroke::NONE)
-                                .corner_radius(5.0)
+                                .corner_radius(6.0)
                                 .min_size(Vec2::new(seg_w, 26.0));
                                 if ui.add(btn).clicked() {
                                     *tab = t;
@@ -177,7 +247,7 @@ pub fn render_inspector(
                         });
                     });
 
-                ui.add_space(6.0);
+                ui.add_space(7.0);
                 // 1px bottom divider below segmented tab bar
                 let (div_rect, _) = ui.allocate_exact_size(
                     Vec2::new(ui.available_width(), 1.0),
@@ -189,6 +259,9 @@ pub fn render_inspector(
                 egui::ScrollArea::vertical()
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
+                        ui.visuals_mut().slider_trailing_fill = true;
+                        ui.visuals_mut().selection.bg_fill =
+                            Color32::from_rgba_unmultiplied(acc.r(), acc.g(), acc.b(), 185);
                         ui.vertical(|ui| {
                             ui.set_width(ui.available_width());
                             match *tab {
@@ -253,7 +326,7 @@ fn render_clip_tab(
         property_card(ui, "CLIP INSPECTOR", |ui| {
             ui.label(
                 RichText::new("Select a video clip on the timeline to inspect properties.")
-                    .size(12.0)
+                    .size(12.5)
                     .color(TEXT_MUTED),
             );
         });
@@ -304,49 +377,53 @@ fn render_clip_tab(
         let max_dur = clip.source_duration_sec.max(0.1);
         let mut in_s = clip.source_in_sec;
         let mut out_s = clip.source_out_sec;
-        if ui
-            .add(
-                egui::Slider::new(&mut in_s, 0.0..=(out_s - 0.1).max(0.05))
-                    .text("Trim In (s)")
-                    .max_decimals(2),
-            )
-            .changed()
+        if prop_slider(
+            ui,
+            "Trim In (s)",
+            &mut in_s,
+            0.0..=(out_s - 0.1).max(0.05),
+            2,
+        )
+        .changed()
         {
             clip.source_in_sec = in_s;
         }
-        if ui
-            .add(
-                egui::Slider::new(&mut out_s, (in_s + 0.1).min(max_dur)..=max_dur)
-                    .text("Trim Out (s)")
-                    .max_decimals(2),
-            )
-            .changed()
+        if prop_slider(
+            ui,
+            "Trim Out (s)",
+            &mut out_s,
+            (in_s + 0.1).min(max_dur)..=max_dur,
+            2,
+        )
+        .changed()
         {
             clip.source_out_sec = out_s;
         }
-        ui.add(
-            egui::Slider::new(&mut clip.speed, 0.25..=4.0)
-                .text("Speed (×)")
-                .max_decimals(2),
-        );
+        prop_slider(ui, "Speed (×)", &mut clip.speed, 0.25..=4.0, 2);
     });
 
     property_card(ui, "CROP", |ui| {
-        ui.add(egui::Slider::new(&mut clip.crop.left, 0.0..=0.45).text("Left"));
-        ui.add(egui::Slider::new(&mut clip.crop.right, 0.0..=0.45).text("Right"));
-        ui.add(egui::Slider::new(&mut clip.crop.top, 0.0..=0.45).text("Top"));
-        ui.add(egui::Slider::new(&mut clip.crop.bottom, 0.0..=0.45).text("Bottom"));
+        prop_slider(ui, "Left", &mut clip.crop.left, 0.0..=0.45, 2);
+        prop_slider(ui, "Right", &mut clip.crop.right, 0.0..=0.45, 2);
+        prop_slider(ui, "Top", &mut clip.crop.top, 0.0..=0.45, 2);
+        prop_slider(ui, "Bottom", &mut clip.crop.bottom, 0.0..=0.45, 2);
         if secondary_button(ui, "Reset Crop").clicked() {
             clip.crop = Default::default();
         }
     });
 
     property_card(ui, "TRANSFORM", |ui| {
-        ui.add(egui::Slider::new(&mut clip.transform.scale, 0.2..=3.0).text("Scale"));
-        ui.add(egui::Slider::new(&mut clip.transform.offset_x, -0.8..=0.8).text("Pos X"));
-        ui.add(egui::Slider::new(&mut clip.transform.offset_y, -0.8..=0.8).text("Pos Y"));
-        ui.add(egui::Slider::new(&mut clip.transform.rotation_deg, -180.0..=180.0).text("Rotation°"));
-        ui.add(egui::Slider::new(&mut clip.transform.opacity, 0.0..=1.0).text("Opacity"));
+        prop_slider(ui, "Scale", &mut clip.transform.scale, 0.2..=3.0, 2);
+        prop_slider(ui, "Pos X", &mut clip.transform.offset_x, -0.8..=0.8, 2);
+        prop_slider(ui, "Pos Y", &mut clip.transform.offset_y, -0.8..=0.8, 2);
+        prop_slider(
+            ui,
+            "Rotation°",
+            &mut clip.transform.rotation_deg,
+            -180.0..=180.0,
+            1,
+        );
+        prop_slider(ui, "Opacity", &mut clip.transform.opacity, 0.0..=1.0, 2);
     });
 
     property_card(ui, "TRANSITIONS", |ui| {
@@ -359,31 +436,45 @@ fn render_clip_tab(
             TransitionKind::WipeLeft,
             TransitionKind::ZoomIn,
         ];
-        egui::ComboBox::from_label("In")
-            .selected_text(clip.transition_in.kind.label())
-            .show_ui(ui, |ui| {
+        prop_combo(
+            ui,
+            "clip_trans_in",
+            "In",
+            clip.transition_in.kind.label(),
+            |ui| {
                 for k in kinds {
                     ui.selectable_value(&mut clip.transition_in.kind, k, k.label());
                 }
-            });
+            },
+        );
         if clip.transition_in.kind != TransitionKind::None {
-            ui.add(
-                egui::Slider::new(&mut clip.transition_in.duration_sec, 0.1..=2.5)
-                    .text("In Dur (s)"),
+            prop_slider(
+                ui,
+                "In Dur (s)",
+                &mut clip.transition_in.duration_sec,
+                0.1..=2.5,
+                2,
             );
         }
 
-        egui::ComboBox::from_label("Out")
-            .selected_text(clip.transition_out.kind.label())
-            .show_ui(ui, |ui| {
+        prop_combo(
+            ui,
+            "clip_trans_out",
+            "Out",
+            clip.transition_out.kind.label(),
+            |ui| {
                 for k in kinds {
                     ui.selectable_value(&mut clip.transition_out.kind, k, k.label());
                 }
-            });
+            },
+        );
         if clip.transition_out.kind != TransitionKind::None {
-            ui.add(
-                egui::Slider::new(&mut clip.transition_out.duration_sec, 0.1..=2.5)
-                    .text("Out Dur (s)"),
+            prop_slider(
+                ui,
+                "Out Dur (s)",
+                &mut clip.transition_out.duration_sec,
+                0.1..=2.5,
+                2,
             );
         }
     });
@@ -400,7 +491,7 @@ fn render_effects_tab(
         property_card(ui, "EFFECTS", |ui| {
             ui.label(
                 RichText::new("Select a video clip to apply color and visual effects.")
-                    .size(12.0)
+                    .size(12.5)
                     .color(TEXT_MUTED),
             );
         });
@@ -413,12 +504,12 @@ fn render_effects_tab(
     let fx = &mut clip.effects;
 
     property_card(ui, "COLOR & BLUR", |ui| {
-        ui.add(egui::Slider::new(&mut fx.brightness, -0.5..=0.5).text("Brightness"));
-        ui.add(egui::Slider::new(&mut fx.contrast, 0.3..=2.0).text("Contrast"));
-        ui.add(egui::Slider::new(&mut fx.saturation, 0.0..=2.0).text("Saturation"));
-        ui.add(egui::Slider::new(&mut fx.blur_radius, 0.0..=24.0).text("Gaussian Blur"));
-        ui.add(egui::Slider::new(&mut fx.vignette, 0.0..=1.0).text("Vignette"));
-        ui.add(egui::Slider::new(&mut fx.motion_blur, 0.0..=1.0).text("Motion Blur"));
+        prop_slider(ui, "Brightness", &mut fx.brightness, -0.5..=0.5, 2);
+        prop_slider(ui, "Contrast", &mut fx.contrast, 0.3..=2.0, 2);
+        prop_slider(ui, "Saturation", &mut fx.saturation, 0.0..=2.0, 2);
+        prop_slider(ui, "Gaussian Blur", &mut fx.blur_radius, 0.0..=24.0, 1);
+        prop_slider(ui, "Vignette", &mut fx.vignette, 0.0..=1.0, 2);
+        prop_slider(ui, "Motion Blur", &mut fx.motion_blur, 0.0..=1.0, 2);
         if secondary_button(ui, "Reset Color & Blur").clicked() {
             let ck = fx.chroma_key;
             *fx = Default::default();
@@ -427,10 +518,11 @@ fn render_effects_tab(
     });
 
     property_card(ui, "CHROMA KEY", |ui| {
-        ui.checkbox(&mut fx.chroma_key.enabled, "Enable Chroma Key");
+        prop_checkbox(ui, &mut fx.chroma_key.enabled, "Enable Chroma Key");
         if fx.chroma_key.enabled {
-            ui.horizontal(|ui| {
-                ui.label(RichText::new("Key Color").size(11.5).color(TEXT_SECONDARY));
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                ui.label(RichText::new("Key Color").size(12.5).color(TEXT_SECONDARY));
                 ui.color_edit_button_rgb(&mut fx.chroma_key.key_color);
                 if secondary_button(ui, "Green").clicked() {
                     fx.chroma_key.key_color = [0.05, 0.85, 0.18];
@@ -439,11 +531,26 @@ fn render_effects_tab(
                     fx.chroma_key.key_color = [0.08, 0.25, 0.90];
                 }
             });
-            ui.add(egui::Slider::new(&mut fx.chroma_key.similarity, 0.05..=0.85).text("Similarity"));
-            ui.add(egui::Slider::new(&mut fx.chroma_key.smoothness, 0.01..=0.4).text("Smoothness"));
-            ui.add(
-                egui::Slider::new(&mut fx.chroma_key.spill_reduction, 0.0..=1.0)
-                    .text("Spill Reduction"),
+            prop_slider(
+                ui,
+                "Similarity",
+                &mut fx.chroma_key.similarity,
+                0.05..=0.85,
+                2,
+            );
+            prop_slider(
+                ui,
+                "Smoothness",
+                &mut fx.chroma_key.smoothness,
+                0.01..=0.4,
+                2,
+            );
+            prop_slider(
+                ui,
+                "Spill Reduce",
+                &mut fx.chroma_key.spill_reduction,
+                0.0..=1.0,
+                2,
             );
         }
     });
@@ -462,23 +569,43 @@ fn render_zoom_tab(
     let mut action = InspectorAction::None;
 
     property_card(ui, "CAMERA & TRACKING", |ui| {
-        ui.checkbox(
+        prop_checkbox(
+            ui,
             &mut project.auto_zoom.enabled,
             "Enable Automatic Tracking & Zoom",
         );
-        ui.checkbox(&mut project.auto_zoom.show_click_ripples, "Show Mouse Click Ripples");
-        ui.add(
-            egui::Slider::new(&mut project.auto_zoom.zoom_level, 1.1..=3.5)
-                .text("Default Zoom"),
+        prop_checkbox(
+            ui,
+            &mut project.auto_zoom.show_click_ripples,
+            "Show Mouse Click Ripples",
         );
-        ui.add(
-            egui::Slider::new(&mut project.auto_zoom.tracking_speed, 1.0..=15.0)
-                .text("Tracking Speed"),
+        prop_slider(
+            ui,
+            "Default Zoom",
+            &mut project.auto_zoom.zoom_level,
+            1.1..=3.5,
+            2,
         );
-        ui.add(egui::Slider::new(&mut project.auto_zoom.smoothing, 0.0..=0.96).text("Smoothing"));
-        ui.add(
-            egui::Slider::new(&mut project.auto_zoom.zoom_duration, 0.8..=6.0)
-                .text("Hold Duration (s)"),
+        prop_slider(
+            ui,
+            "Track Speed",
+            &mut project.auto_zoom.tracking_speed,
+            1.0..=15.0,
+            1,
+        );
+        prop_slider(
+            ui,
+            "Smoothing",
+            &mut project.auto_zoom.smoothing,
+            0.0..=0.96,
+            2,
+        );
+        prop_slider(
+            ui,
+            "Hold Dur (s)",
+            &mut project.auto_zoom.zoom_duration,
+            0.8..=6.0,
+            2,
         );
 
         ui.add_space(2.0);
@@ -512,28 +639,27 @@ fn render_zoom_tab(
                     .size(10.5)
                     .color(acc),
                 );
-                ui.add(egui::Slider::new(&mut kf.start_sec, 0.0..=3600.0).text("Start (s)"));
-                ui.add(egui::Slider::new(&mut kf.duration_sec, 0.4..=20.0).text("Duration (s)"));
-                ui.add(egui::Slider::new(&mut kf.zoom, 1.0..=4.0).text("Zoom Level"));
-                ui.add(
-                    egui::Slider::new(&mut kf.transition_in_sec, 0.05..=2.0).text("Ease In (s)"),
-                );
-                ui.add(
-                    egui::Slider::new(&mut kf.transition_out_sec, 0.05..=2.0).text("Ease Out (s)"),
-                );
-                ui.checkbox(&mut kf.follow_cursor, "Follow Recorded Mouse Cursor");
+                prop_slider(ui, "Start (s)", &mut kf.start_sec, 0.0..=3600.0, 2);
+                prop_slider(ui, "Duration (s)", &mut kf.duration_sec, 0.4..=20.0, 2);
+                prop_slider(ui, "Zoom Level", &mut kf.zoom, 1.0..=4.0, 2);
+                prop_slider(ui, "Ease In (s)", &mut kf.transition_in_sec, 0.05..=2.0, 2);
+                prop_slider(ui, "Ease Out (s)", &mut kf.transition_out_sec, 0.05..=2.0, 2);
+                prop_checkbox(ui, &mut kf.follow_cursor, "Follow Recorded Mouse Cursor");
                 if !kf.follow_cursor {
-                    ui.add(egui::Slider::new(&mut kf.target_x, 0.0..=1.0).text("Target X"));
-                    ui.add(egui::Slider::new(&mut kf.target_y, 0.0..=1.0).text("Target Y"));
+                    prop_slider(ui, "Target X", &mut kf.target_x, 0.0..=1.0, 2);
+                    prop_slider(ui, "Target Y", &mut kf.target_y, 0.0..=1.0, 2);
                     ui.label(
                         RichText::new("Drag the target reticle directly on the preview stage.")
-                            .size(11.0)
+                            .size(11.5)
                             .color(TEXT_MUTED),
                     );
                 }
-                egui::ComboBox::from_label("Easing Curve")
-                    .selected_text(kf.easing.label())
-                    .show_ui(ui, |ui| {
+                prop_combo(
+                    ui,
+                    "zoom_easing",
+                    "Easing Curve",
+                    kf.easing.label(),
+                    |ui| {
                         for e in [
                             EasingType::EaseInOut,
                             EasingType::SmoothStep,
@@ -542,7 +668,8 @@ fn render_zoom_tab(
                         ] {
                             ui.selectable_value(&mut kf.easing, e, e.label());
                         }
-                    });
+                    },
+                );
                 ui.add_space(2.0);
                 if danger_button(ui, "Remove Keyframe").clicked() {
                     project.timeline.zoom_keyframes.retain(|k| k.id != zid);
@@ -554,7 +681,7 @@ fn render_zoom_tab(
 
         ui.label(
             RichText::new("Select a zoom keyframe on the timeline or below to edit.")
-                .size(11.5)
+                .size(12.5)
                 .color(TEXT_MUTED),
         );
         let list: Vec<(Uuid, f64, f32, bool)> = project
@@ -573,7 +700,7 @@ fn render_zoom_tab(
             let row_btn = egui::Button::new(
                 RichText::new(lbl)
                     .monospace()
-                    .size(11.0)
+                    .size(11.5)
                     .color(TEXT_PRIMARY),
             )
             .fill(BG_ELEVATED)
@@ -625,65 +752,59 @@ fn render_text_tab(
                         .desired_width(ui.available_width()),
                 );
 
-                egui::ComboBox::from_label("Theme")
-                    .selected_text(ov.theme.label())
-                    .show_ui(ui, |ui| {
-                        for th in [
-                            TextTheme::Clean,
-                            TextTheme::Glass,
-                            TextTheme::Cinematic,
-                            TextTheme::Neon,
-                            TextTheme::Boxed,
-                            TextTheme::Karaoke,
-                        ] {
-                            ui.selectable_value(&mut ov.theme, th, th.label());
-                        }
-                    });
+                prop_combo(ui, "txt_theme", "Theme", ov.theme.label(), |ui| {
+                    for th in [
+                        TextTheme::Clean,
+                        TextTheme::Glass,
+                        TextTheme::Cinematic,
+                        TextTheme::Neon,
+                        TextTheme::Boxed,
+                        TextTheme::Karaoke,
+                    ] {
+                        ui.selectable_value(&mut ov.theme, th, th.label());
+                    }
+                });
 
-                egui::ComboBox::from_label("Animation")
-                    .selected_text(ov.animation.label())
-                    .show_ui(ui, |ui| {
-                        for an in [
-                            TextAnimation::None,
-                            TextAnimation::FadeInOut,
-                            TextAnimation::PopScale,
-                            TextAnimation::SlideUp,
-                            TextAnimation::Typewriter,
-                            TextAnimation::Bounce,
-                        ] {
-                            ui.selectable_value(&mut ov.animation, an, an.label());
-                        }
-                    });
+                prop_combo(ui, "txt_anim", "Animation", ov.animation.label(), |ui| {
+                    for an in [
+                        TextAnimation::None,
+                        TextAnimation::FadeInOut,
+                        TextAnimation::PopScale,
+                        TextAnimation::SlideUp,
+                        TextAnimation::Typewriter,
+                        TextAnimation::Bounce,
+                    ] {
+                        ui.selectable_value(&mut ov.animation, an, an.label());
+                    }
+                });
 
-                egui::ComboBox::from_label("Font")
-                    .selected_text(&ov.font_family)
-                    .show_ui(ui, |ui| {
-                        for f in available_fonts {
-                            ui.selectable_value(&mut ov.font_family, f.clone(), f);
-                        }
-                    });
+                let cur_font = ov.font_family.clone();
+                prop_combo(ui, "txt_font", "Font", &cur_font, |ui| {
+                    for f in available_fonts {
+                        ui.selectable_value(&mut ov.font_family, f.clone(), f);
+                    }
+                });
 
-                ui.checkbox(&mut ov.bold, "Bold Weight");
-                ui.add(egui::Slider::new(&mut ov.font_size, 18.0..=160.0).text("Font Size"));
-                ui.add(
-                    egui::Slider::new(&mut ov.border_radius, 0.0..=36.0).text("Corner Radius"),
-                );
+                prop_checkbox(ui, &mut ov.bold, "Bold Weight");
+                prop_slider(ui, "Font Size", &mut ov.font_size, 18.0..=160.0, 0);
+                prop_slider(ui, "Corner Rad", &mut ov.border_radius, 0.0..=36.0, 1);
 
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new("Fill").size(11.5).color(TEXT_SECONDARY));
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    ui.label(RichText::new("Fill").size(12.5).color(TEXT_SECONDARY));
                     ui.color_edit_button_srgba_unmultiplied(&mut ov.color);
                     ui.add_space(8.0);
-                    ui.label(RichText::new("Backdrop").size(11.5).color(TEXT_SECONDARY));
+                    ui.label(RichText::new("Backdrop").size(12.5).color(TEXT_SECONDARY));
                     ui.color_edit_button_srgba_unmultiplied(&mut ov.bg_color);
                 });
             });
 
             let mut delete_text = false;
             property_card(ui, "TIMING & POSITION", |ui| {
-                ui.add(egui::Slider::new(&mut ov.start_sec, 0.0..=3600.0).text("Start (s)"));
-                ui.add(egui::Slider::new(&mut ov.duration_sec, 0.2..=60.0).text("Duration (s)"));
-                ui.add(egui::Slider::new(&mut ov.x, 0.05..=0.95).text("Pos X"));
-                ui.add(egui::Slider::new(&mut ov.y, 0.05..=0.95).text("Pos Y"));
+                prop_slider(ui, "Start (s)", &mut ov.start_sec, 0.0..=3600.0, 2);
+                prop_slider(ui, "Duration (s)", &mut ov.duration_sec, 0.2..=60.0, 2);
+                prop_slider(ui, "Pos X", &mut ov.x, 0.05..=0.95, 2);
+                prop_slider(ui, "Pos Y", &mut ov.y, 0.05..=0.95, 2);
                 ui.add_space(2.0);
                 if danger_button(ui, "Delete Text").clicked() {
                     delete_text = true;
@@ -702,7 +823,7 @@ fn render_text_tab(
     property_card(ui, "TEXT LAYERS", |ui| {
         ui.label(
             RichText::new("Select a text block on the timeline or add a new Title / Subtitle.")
-                .size(11.5)
+                .size(12.5)
                 .color(TEXT_MUTED),
         );
         let items: Vec<(Uuid, String, f64)> = project
@@ -724,12 +845,12 @@ fn render_text_tab(
                         ui.label(
                             RichText::new(format!("{st:.1}s"))
                                 .monospace()
-                                .size(10.5)
+                                .size(11.0)
                                 .color(TEXT_MUTED),
                         );
                         ui.add(
                             egui::Label::new(
-                                RichText::new(line).size(11.5).color(TEXT_PRIMARY),
+                                RichText::new(line).size(12.5).color(TEXT_PRIMARY),
                             )
                             .truncate(),
                         );
@@ -767,24 +888,18 @@ fn render_audio_tab(
                     egui::Label::new(
                         RichText::new(&clip.name)
                             .strong()
-                            .size(12.5)
+                            .size(13.0)
                             .color(TEXT_PRIMARY),
                     )
                     .truncate(),
                 );
-                changed |= ui
-                    .add(egui::Slider::new(&mut clip.volume, 0.0..=2.0).text("Clip Volume"))
-                    .changed();
-                changed |= ui
-                    .add(egui::Slider::new(&mut clip.fade_in_sec, 0.0..=5.0).text("Fade In (s)"))
-                    .changed();
-                changed |= ui
-                    .add(egui::Slider::new(&mut clip.fade_out_sec, 0.0..=5.0).text("Fade Out (s)"))
-                    .changed();
-                changed |= ui
-                    .add(egui::Slider::new(&mut clip.speed, 0.5..=2.0).text("Speed (×)"))
-                    .changed();
-                changed |= ui.checkbox(&mut clip.muted, "Mute Clip").changed();
+                changed |= prop_slider(ui, "Clip Volume", &mut clip.volume, 0.0..=2.0, 2).changed();
+                changed |=
+                    prop_slider(ui, "Fade In (s)", &mut clip.fade_in_sec, 0.0..=5.0, 2).changed();
+                changed |=
+                    prop_slider(ui, "Fade Out (s)", &mut clip.fade_out_sec, 0.0..=5.0, 2).changed();
+                changed |= prop_slider(ui, "Speed (×)", &mut clip.speed, 0.5..=2.0, 2).changed();
+                changed |= prop_checkbox(ui, &mut clip.muted, "Mute Clip").changed();
             });
         }
     }
@@ -793,7 +908,7 @@ fn render_audio_tab(
         if project.timeline.audio_tracks.is_empty() {
             ui.label(
                 RichText::new("No audio tracks in timeline.")
-                    .size(11.5)
+                    .size(12.5)
                     .color(TEXT_MUTED),
             );
         }
@@ -807,7 +922,6 @@ fn render_audio_tab(
                     ui.vertical(|ui| {
                         let w = ui.available_width();
                         ui.set_width(w);
-                        ui.spacing_mut().slider_width = (w * 0.58).clamp(84.0, 160.0);
                         ui.horizontal(|ui| {
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
@@ -867,7 +981,7 @@ fn render_audio_tab(
                                                 egui::Label::new(
                                                     RichText::new(&track.name)
                                                         .strong()
-                                                        .size(12.0)
+                                                        .size(12.5)
                                                         .color(TEXT_PRIMARY),
                                                 )
                                                 .truncate(),
@@ -877,9 +991,8 @@ fn render_audio_tab(
                                 },
                             );
                         });
-                        changed |= ui
-                            .add(egui::Slider::new(&mut track.volume, 0.0..=2.0).text("Gain"))
-                            .changed();
+                        changed |=
+                            prop_slider(ui, "Gain", &mut track.volume, 0.0..=2.0, 2).changed();
                     });
                 });
             ui.add_space(4.0);

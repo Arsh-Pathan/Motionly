@@ -1,21 +1,58 @@
-use egui::{Color32, CornerRadius, Margin, RichText, Shadow, Stroke, Style, Visuals, WidgetText};
+use egui::{
+    Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Margin, RichText, Shadow,
+    Stroke, Style, TextStyle, Visuals, WidgetText,
+};
 use motionly_core::AccentTheme;
+use std::sync::Arc;
 
 // Pure Obsidian & Matte Graphite Studio Palette
-pub const BG_BASE: Color32 = Color32::from_rgb(8, 8, 10); // #08080A
-pub const BG_PANEL: Color32 = Color32::from_rgb(15, 15, 18); // #0F0F12
-pub const BG_ELEVATED: Color32 = Color32::from_rgb(22, 22, 26); // #16161A
-pub const BG_CARD: Color32 = Color32::from_rgb(28, 28, 34); // #1C1C22
-pub const BG_HOVER: Color32 = Color32::from_rgb(38, 38, 46); // #26262E
-pub const BORDER_SUBTLE: Color32 = Color32::from_rgb(40, 40, 48); // #282830
-pub const BORDER_STRONG: Color32 = Color32::from_rgb(66, 66, 78); // #42424E
+pub const BG_BASE: Color32 = Color32::from_rgb(7, 7, 9); // #070709
+pub const BG_PANEL: Color32 = Color32::from_rgb(14, 14, 17); // #0E0E11
+pub const BG_ELEVATED: Color32 = Color32::from_rgb(20, 20, 24); // #141418
+pub const BG_CARD: Color32 = Color32::from_rgb(26, 26, 32); // #1A1A20
+pub const BG_HOVER: Color32 = Color32::from_rgb(36, 36, 44); // #24242C
+pub const BORDER_SUBTLE: Color32 = Color32::from_rgb(36, 36, 44); // #24242C
+pub const BORDER_STRONG: Color32 = Color32::from_rgb(62, 62, 74); // #3E3E4A
 
-pub const TEXT_PRIMARY: Color32 = Color32::from_rgb(250, 250, 252); // #FAFAFC
-pub const TEXT_SECONDARY: Color32 = Color32::from_rgb(168, 168, 178); // #A8A8B2
-pub const TEXT_MUTED: Color32 = Color32::from_rgb(112, 112, 124); // #70707C
+pub const TEXT_PRIMARY: Color32 = Color32::from_rgb(252, 252, 254); // #FCFCFE
+pub const TEXT_SECONDARY: Color32 = Color32::from_rgb(165, 165, 176); // #A5A5B0
+pub const TEXT_MUTED: Color32 = Color32::from_rgb(106, 106, 118); // #6A6A76
 
 pub const DANGER: Color32 = Color32::from_rgb(239, 68, 68);
 pub const SUCCESS: Color32 = Color32::from_rgb(34, 197, 94);
+
+/// Installs crisp native desktop fonts (`Segoe UI` / `Cascadia Mono`) with clean fallbacks.
+pub fn install_studio_fonts(ctx: &egui::Context) {
+    let mut fonts = FontDefinitions::default();
+
+    if let Ok(bytes) = std::fs::read(r"C:\Windows\Fonts\segoeui.ttf")
+        .or_else(|_| std::fs::read(r"C:\Windows\Fonts\arial.ttf"))
+    {
+        fonts
+            .font_data
+            .insert("studio_sans".to_owned(), Arc::new(FontData::from_owned(bytes)));
+        fonts
+            .families
+            .entry(FontFamily::Proportional)
+            .or_default()
+            .insert(0, "studio_sans".to_owned());
+    }
+
+    if let Ok(bytes) = std::fs::read(r"C:\Windows\Fonts\CascadiaMono.ttf")
+        .or_else(|_| std::fs::read(r"C:\Windows\Fonts\consola.ttf"))
+    {
+        fonts
+            .font_data
+            .insert("studio_mono".to_owned(), Arc::new(FontData::from_owned(bytes)));
+        fonts
+            .families
+            .entry(FontFamily::Monospace)
+            .or_default()
+            .insert(0, "studio_mono".to_owned());
+    }
+
+    ctx.set_fonts(fonts);
+}
 
 pub fn accent_color(theme: AccentTheme) -> Color32 {
     let [r, g, b] = theme.rgb();
@@ -96,7 +133,7 @@ pub fn apply_studio_theme(ctx: &egui::Context, accent: AccentTheme) {
     visuals.widgets.noninteractive.corner_radius = CornerRadius::same(6);
 
     visuals.widgets.inactive.bg_fill = BG_CARD;
-    visuals.widgets.inactive.weak_bg_fill = BG_ELEVATED;
+    visuals.widgets.inactive.weak_bg_fill = BG_CARD;
     visuals.widgets.inactive.bg_stroke = Stroke::new(1.0, BORDER_SUBTLE);
     visuals.widgets.inactive.fg_stroke = Stroke::new(1.0, TEXT_PRIMARY);
     visuals.widgets.inactive.corner_radius = CornerRadius::same(6);
@@ -118,6 +155,7 @@ pub fn apply_studio_theme(ctx: &egui::Context, accent: AccentTheme) {
     visuals.widgets.open.fg_stroke = Stroke::new(1.0, TEXT_PRIMARY);
     visuals.widgets.open.corner_radius = CornerRadius::same(6);
 
+    visuals.slider_trailing_fill = true;
     visuals.window_corner_radius = CornerRadius::same(10);
     visuals.window_stroke = Stroke::new(1.0, BORDER_STRONG);
     visuals.window_shadow = Shadow {
@@ -130,6 +168,25 @@ pub fn apply_studio_theme(ctx: &egui::Context, accent: AccentTheme) {
     visuals.menu_corner_radius = CornerRadius::same(8);
 
     style.visuals = visuals;
+    style
+        .text_styles
+        .insert(TextStyle::Body, FontId::new(13.0, FontFamily::Proportional));
+    style.text_styles.insert(
+        TextStyle::Button,
+        FontId::new(12.5, FontFamily::Proportional),
+    );
+    style.text_styles.insert(
+        TextStyle::Heading,
+        FontId::new(16.5, FontFamily::Proportional),
+    );
+    style
+        .text_styles
+        .insert(TextStyle::Small, FontId::new(11.0, FontFamily::Proportional));
+    style.text_styles.insert(
+        TextStyle::Monospace,
+        FontId::new(12.0, FontFamily::Monospace),
+    );
+
     style.spacing.item_spacing = egui::vec2(8.0, 6.0);
     style.spacing.button_padding = egui::vec2(12.0, 6.0);
     style.spacing.window_margin = Margin::same(14);
