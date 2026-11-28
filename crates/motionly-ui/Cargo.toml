@@ -1,0 +1,28 @@
+[package]
+name = "motionly-ui"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "motionly"
+path = "src/main.rs"
+
+[dependencies]
+motionly-core = { path = "../motionly-core" }
+motionly-capture = { path = "../motionly-capture" }
+motionly-media = { path = "../motionly-media" }
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+parking_lot.workspace = true
+crossbeam-channel.workspace = true
+eframe.workspace = true
+egui.workspace = true
+egui-wgpu.workspace = true
+rfd.workspace = true
+directories.workspace = true
+chrono.workspace = true
+uuid.workspace = true
+windows.workspace = true

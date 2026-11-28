@@ -1,0 +1,17 @@
+[package]
+name = "motionly-capture"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+motionly-core = { path = "../motionly-core" }
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+parking_lot.workspace = true
+crossbeam-channel.workspace = true
+hound.workspace = true
+chrono.workspace = true
+windows.workspace = true
+windows-core.workspace = true

@@ -1,0 +1,23 @@
+[package]
+name = "motionly-media"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+motionly-core = { path = "../motionly-core" }
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+parking_lot.workspace = true
+hound.workspace = true
+bytemuck.workspace = true
+pollster.workspace = true
+ab_glyph.workspace = true
+cpal.workspace = true
+egui-wgpu.workspace = true
+windows.workspace = true
+windows-core.workspace = true
+
+[dev-dependencies]
+motionly-capture = { path = "../motionly-capture" }
